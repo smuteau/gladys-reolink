@@ -12,6 +12,39 @@
 // -----------------------------------------------------------------------------
 
 /**
+ * An error whose `message` is a multi-language object instead of a string.
+ *
+ * A message RETURNED by an action shows in green under its button, a THROWN one
+ * in red. The SDK relays `message` untouched and the Configuration screen picks
+ * the user's language in it, as it does for a success: the red message is
+ * translated too. The logs keep the English text.
+ */
+export class ActionFailure extends Error {
+  /** @param {{ en: string, fr: string, de: string, es: string }} text - The message. */
+  constructor(text) {
+    super(text.en);
+    this.name = 'ActionFailure';
+    this.message = text;
+  }
+
+  toString() {
+    return `${this.name}: ${this.message.en}`;
+  }
+}
+
+/**
+ * Fail an action: the message shows in red under the button, in the user's
+ * language.
+ * @param {{ en: string, fr: string, de: string, es: string }} message - The message.
+ * @returns {never} Always throws.
+ * @example
+ * fail(MESSAGES.noCameraCreated);
+ */
+export function fail(message) {
+  throw new ActionFailure(message);
+}
+
+/**
  * Messages without parameters, and builders for the ones that carry values.
  * Values (camera names, error codes) are never translated.
  */

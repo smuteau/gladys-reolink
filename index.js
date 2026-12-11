@@ -44,6 +44,8 @@ import { CAPABILITIES, FEATURE_SUFFIXES, DEVICE_PARAMS } from './src/reolink/con
 import {
   MESSAGES,
   CAMERA_NOTES,
+  ActionFailure,
+  fail,
   testOk,
   testFailed,
   apiUnreachable,
@@ -623,17 +625,19 @@ async function readActuatorStates(client, device) {
 }
 
 // --- Manifest action: test the connection ------------------------------------
+// Green only when at least one camera answered; every other outcome is thrown,
+// so it shows in red.
 gladys.onAction('test_connection', async () => {
   try {
     config = normalizeConfig(await gladys.getConfig());
     if (!isConfigured(config)) {
-      return MESSAGES.testNotConfigured;
+      fail(MESSAGES.testNotConfigured);
     }
 
     const report = newDiscoveryReport();
     const devices = await buildDiscoveredDevices(gladys, config, report);
     if (devices.length === 0) {
-      return noCameraMessage(report, MESSAGES.testNoAnswer);
+      fail(noCameraMessage(report, MESSAGES.testNoAnswer));
     }
 
     // Report what each camera can do and how it is watched: it is what decides
@@ -647,11 +651,14 @@ gladys.onAction('test_connection', async () => {
     );
     return testOk(devices.length, details);
   } catch (e) {
+    if (e instanceof ActionFailure) {
+      throw e;
+    }
     logger.error('The Reolink connection test failed', e);
     if (e instanceof ReolinkAuthError) {
-      return MESSAGES.testAuthRefused;
+      fail(MESSAGES.testAuthRefused);
     }
-    return testFailed(e.message);
+    fail(testFailed(e.message));
   }
 });
 
@@ -687,7 +694,7 @@ gladys.onAction('list_presets', async () => {
   );
 
   if (ptzCameras.length === 0) {
-    return MESSAGES.noPtzCamera;
+    fail(MESSAGES.noPtzCamera);
   }
 
   const cameras = [];
@@ -706,7 +713,12 @@ gladys.onAction('list_presets', async () => {
       cameras.push({ name: device.name, presets: null, error: e.message });
     }
   }
-  return presetList(cameras);
+  const message = presetList(cameras);
+  // One unreadable camera is enough to show the whole list in red.
+  if (cameras.some((entry) => !entry.presets)) {
+    fail(message);
+  }
+  return message;
 });
 
 // --- Manifest action: refresh every image ------------------------------------
@@ -716,14 +728,19 @@ gladys.onAction('refresh_images', async () => {
     (device.features || []).some((feature) => feature.category === 'camera'),
   );
   if (cameras.length === 0) {
-    return MESSAGES.noCameraCreated;
+    fail(MESSAGES.noCameraCreated);
   }
 
   // Forced: the user pressed the button, so the per-device interval does not
   // apply. The battery floor still does — `captureDeviceImage` enforces it, so a
   // camera below the hard limit reports a failure instead of being captured.
   const { published, failures } = await refreshImages(cameras, { force: true });
-  return refreshResult(published, failures);
+  const message = refreshResult(published, failures);
+  // One camera left uncaptured is enough to show the result in red.
+  if (failures.length > 0) {
+    fail(message);
+  }
+  return message;
 });
 
 // --- A camera was just added by the user -------------------------------------

@@ -19,6 +19,7 @@ import { createFakeGladys } from '@gladysassistant/integration-sdk/testing';
 import { buildDevice } from '../src/devices.js';
 import { fakeGladys, fakeApi } from './helpers/fakeGladys.js';
 import { SAMPLE_CAMERAS } from './helpers/samples.js';
+import { MESSAGES } from '../src/messages.js';
 
 const IMAGE = 'image/jpg;base64,/9j/AAAA';
 
@@ -117,4 +118,45 @@ test('switching the infrared LEDs reports their new state too', async () => {
   const ack = await gladys.fake.setValue(device, infrared, 0);
   assert.equal(ack.success, true, ack.error);
   assert.equal(gladys.fake.lastState(featureId('ir-lights')), 0);
+});
+
+// A message returned by an action shows in green under its button, a thrown one
+// in red: the failures are thrown, with their four languages.
+test('refreshing the images reports in green when every camera was captured', async () => {
+  const ack = await gladys.fake.action('refresh_images');
+  assert.equal(ack.success, true, ack.error);
+  assert.equal(ack.data.message.fr, '1 image(s) rafraîchie(s).');
+});
+
+test('a camera whose presets cannot be read turns the preset list red', async () => {
+  const send = api.send;
+  api.send = async () => {
+    throw new Error('REOLINK_TIMEOUT');
+  };
+  try {
+    const ack = await gladys.fake.action('list_presets');
+    assert.equal(ack.success, false);
+    assert.equal(ack.error.fr, 'Positions enregistrées — Driveway: illisible (REOLINK_TIMEOUT)');
+    assert.deepEqual(Object.keys(ack.error), ['en', 'fr', 'de', 'es']);
+  } finally {
+    api.send = send;
+  }
+});
+
+test('with no camera created, refreshing the images and listing the presets fail in red', async () => {
+  await gladys.fake.deviceDeleted(device);
+
+  const refresh = await gladys.fake.action('refresh_images');
+  assert.equal(refresh.success, false);
+  assert.deepEqual(refresh.error, MESSAGES.noCameraCreated);
+
+  const presets = await gladys.fake.action('list_presets');
+  assert.equal(presets.success, false);
+  assert.deepEqual(presets.error, MESSAGES.noPtzCamera);
+});
+
+test('a connection test where no camera answers fails in red', async () => {
+  const ack = await gladys.fake.action('test_connection');
+  assert.equal(ack.success, false);
+  assert.deepEqual(ack.error, MESSAGES.testNoAnswer);
 });

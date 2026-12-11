@@ -101,11 +101,16 @@ jobs:
           # Compacted: a label value cannot span several lines.
           manifest="$(jq -c --arg image "${image}:${version}" '.docker_image = $image' \
             gladys-assistant-integration.json)"
+          # build-push-action reads each `labels` line as CSV: unquoted, the
+          # JSON loses the quotes of every value after a comma, and Gladys
+          # cannot read the label back. One quoted CSV field, inner quotes
+          # doubled, comes out as the exact JSON.
+          label="io.gladysassistant.manifest=${manifest}"
           {
             echo "version=${version}"
             echo "image_ref=${image}:${version}"
             echo "tags=${tags}"
-            echo "manifest=${manifest}"
+            echo "label=\"${label//\"/\"\"}\""
           } >> "$GITHUB_OUTPUT"
 
       # QEMU and the base image come from Docker Hub, whose anonymous pulls
@@ -141,7 +146,7 @@ jobs:
           build-args: |
             VERSION=${{ steps.meta.outputs.version }}
           labels: |
-            io.gladysassistant.manifest=${{ steps.meta.outputs.manifest }}
+            ${{ steps.meta.outputs.label }}
 
       - name: Docker build summary
         env:

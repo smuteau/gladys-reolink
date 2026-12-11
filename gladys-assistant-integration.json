@@ -30,6 +30,10 @@
     {
       "type": "udp-active-broadcast",
       "ports": [2000]
+    },
+    {
+      "type": "ssdp",
+      "st": "ssdp:all"
     }
   ],
   "config_schema": [

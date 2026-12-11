@@ -67,6 +67,7 @@ La integración no declara ningún widget de panel propio: las cámaras usan el 
 flowchart LR
   G[(Gladys)] -- "difusión UDP, puerto 2000" --> N((red local))
   N -- "respuestas" --> D[descubrimiento]
+  I -- "barrido: GetDevInfo en 80/443, sin contraseña" --> N
   D --> R[capacidades, canales, puertos RTSP y ONVIF]
   R -- "publishDiscoveredDevices" --> G
   C[Cámara con cable] -- "API HTTP: Snap, estados, comandos" --> I[integración]
@@ -90,6 +91,9 @@ sequenceDiagram
   G->>I: solicitud de búsqueda
   I->>G: scanNetwork udp-active-broadcast (puerto 2000)
   G-->>I: direcciones que respondieron
+  I->>G: scanNetwork ssdp (para conocer la red local)
+  G-->>I: direcciones de los vecinos
+  I->>C: GetDevInfo sin contraseña, en cada dirección (80/443)
   I->>C: GetDevInfo, GetAbility, GetAiState, GetEnc, GetNetPort
   I->>G: publishDiscoveredDevices (un dispositivo por cámara)
   U->>G: Añadir la cámara
@@ -204,8 +208,10 @@ se siguen leyendo en todos los casos: son los que indican cuándo la cámara se 
 
 Solo `local`. La integración alcanza cada cámara en la red local, mediante su API HTTP documentada, ONVIF y RTSP;
 nunca llama a un servidor de Reolink. El descubrimiento pasa por Gladys, que difunde en el puerto UDP 2000 en nombre
-de la integración (un contenedor nunca recibe una difusión de la red local). Las cámaras de otra VLAN pueden
-introducirse por su dirección.
+de la integración (un contenedor nunca recibe una difusión de la red local). La integración también pregunta a cada
+dirección de la red local por su API HTTP, sin enviar ninguna contraseña: hasta tres redes /24, deducidas de las
+direcciones ya conocidas y de una búsqueda SSDP hecha por Gladys. Las cámaras de otra VLAN pueden introducirse por su
+dirección.
 
 ## Desarrollo
 
@@ -258,16 +264,16 @@ flowchart LR
 
 ## Solución de problemas
 
-| Síntoma                                               | Causa probable                                                                               |
-| ----------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| La búsqueda no encuentra ninguna cámara               | difusión filtrada u otra VLAN: introduzca la dirección en «Direcciones de las cámaras»       |
-| «Conexión rechazada» en la prueba                     | contraseña incorrecta, o una cuenta de invitado que no puede leer los ajustes                |
-| El vídeo en directo no arranca                        | RTSP está desactivado en la cámara: actívelo en la aplicación Reolink y busque de nuevo      |
-| Las detecciones llegan con varios segundos de retraso | la cámara se consulta: ONVIF desactivado, modelo con batería o detrás de un hub (prueba)     |
-| La imagen del panel está congelada                    | cámara con batería en pausa (mire su nivel), o intervalo muy largo                           |
-| El foco se apaga solo                                 | el horario de iluminación de la cámara; Gladys solo lo amplía mientras lo mantiene encendido |
-| Falta una posición en Preset                          | las posiciones se leen al descubrir: busque de nuevo tras guardar una                        |
-| No hay «Charging» en una cámara añadida antes         | función nueva: Descubrir → Buscar y luego **Actualizar** la cámara                           |
+| Síntoma                                               | Causa probable                                                                                               |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| La búsqueda no encuentra ninguna cámara               | HTTP y HTTPS desactivados en la cámara, u otra VLAN: introduzca la dirección en «Direcciones de las cámaras» |
+| «Conexión rechazada» en la prueba                     | contraseña incorrecta, o una cuenta de invitado que no puede leer los ajustes                                |
+| El vídeo en directo no arranca                        | RTSP está desactivado en la cámara: actívelo en la aplicación Reolink y busque de nuevo                      |
+| Las detecciones llegan con varios segundos de retraso | la cámara se consulta: ONVIF desactivado, modelo con batería o detrás de un hub (prueba)                     |
+| La imagen del panel está congelada                    | cámara con batería en pausa (mire su nivel), o intervalo muy largo                                           |
+| El foco se apaga solo                                 | el horario de iluminación de la cámara; Gladys solo lo amplía mientras lo mantiene encendido                 |
+| Falta una posición en Preset                          | las posiciones se leen al descubrir: busque de nuevo tras guardar una                                        |
+| No hay «Charging» en una cámara añadida antes         | función nueva: Descubrir → Buscar y luego **Actualizar** la cámara                                           |
 
 Registros detallados: defina la variable de entorno `DEBUG=gladys-integration-sdk` en el contenedor.
 

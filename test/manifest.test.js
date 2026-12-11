@@ -59,9 +59,17 @@ test('the network discovery declares the port the scan actually uses', async () 
   // Gladys rejects a scan on an undeclared port with a 403, and the failure
   // surfaces as "no camera found" — which points nowhere.
   const { DISCOVERY_PORT } = await import('../src/reolink/constants.js');
-  const declared = manifest.network_discovery.flatMap((entry) => entry.ports);
+  const declared = manifest.network_discovery.flatMap((entry) => entry.ports || []);
   assert.ok(declared.includes(DISCOVERY_PORT), `port ${DISCOVERY_PORT} must be declared`);
   assert.equal(manifest.network_discovery[0].type, 'udp-active-broadcast');
+});
+
+test('the network discovery declares the SSDP search the network sweep relies on', () => {
+  // The sweep learns the local network from the devices answering SSDP; without
+  // the declaration Gladys refuses the search with a 403.
+  const ssdp = manifest.network_discovery.find((entry) => entry.type === 'ssdp');
+  assert.ok(ssdp, 'an ssdp entry must be declared');
+  assert.equal(ssdp.st, 'ssdp:all');
 });
 
 test('every config field carries the parts the Configuration screen renders', () => {

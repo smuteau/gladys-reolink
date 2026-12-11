@@ -679,25 +679,47 @@ export function newDiscoveryReport() {
 /**
  * Find every camera and build the devices to publish.
  *
- * The two sources are merged rather than chosen between: the scan finds what is
- * reachable by broadcast, and the manual list covers what it cannot reach (a
- * camera on another VLAN, a router filtering broadcast). A manually entered
- * address always wins, since the user typed it precisely because the automatic
- * path did not suit.
+ * The sources are merged rather than chosen between: the scan finds what is
+ * reachable by broadcast, the network sweep (when given) every address where a
+ * Reolink API answers, and the manual list covers what neither reaches (a
+ * camera on another VLAN). A manually entered address always wins, since the
+ * user typed it precisely because the automatic path did not suit.
  * @param {object} gladys - The SDK instance.
  * @param {object} config - The normalized configuration.
  * @param {object} [report] - Filled with the addresses that failed (see
  * `newDiscoveryReport`).
+ * @param {object} [options] - Optional sources.
+ * @param {Function} [options.sweep] - `(gladys, knownAddresses) => Promise<string[]>`,
+ * the network sweep (`sweepLocalNetwork`); left out, nothing is swept.
  * @returns {Promise<object[]>} The devices.
  * @example
- * const devices = await buildDiscoveredDevices(gladys, config);
+ * const devices = await buildDiscoveredDevices(gladys, config, report, { sweep: sweepLocalNetwork });
  */
-export async function buildDiscoveredDevices(gladys, config, report = newDiscoveryReport()) {
+export async function buildDiscoveredDevices(
+  gladys,
+  config,
+  report = newDiscoveryReport(),
+  { sweep = null } = {},
+) {
   const discovered = await discoverCameras(gladys);
 
   /** @type {Map<string, object>} */
   const candidates = new Map();
   discovered.forEach((camera) => candidates.set(camera.ip, camera));
+
+  if (sweep) {
+    // The networks to sweep are those of every address already known: typed,
+    // found by broadcast, or of a camera created earlier.
+    const known = [
+      ...discovered.map((camera) => camera.ip),
+      ...config.camera_addresses.map((entry) => entry.ip),
+      ...(gladys.devices || []).map((device) => getParam(device, DEVICE_PARAMS.IP)),
+    ].filter(Boolean);
+    const swept = await sweep(gladys, known);
+    swept
+      .filter((ip) => !candidates.has(ip))
+      .forEach((ip) => candidates.set(ip, { ip, swept: true }));
+  }
   // Added last so a manual entry overwrites the discovered one for that address:
   // it may carry a port the scan could not know about.
   config.camera_addresses.forEach((entry) => {

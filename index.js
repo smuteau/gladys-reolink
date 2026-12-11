@@ -30,6 +30,7 @@ import {
 import { captureImage } from './src/reolink/snapshot.js';
 import { EventWatcher } from './src/reolink/events.js';
 import { SessionPool } from './src/reolink/sessions.js';
+import { sweepLocalNetwork } from './src/reolink/sweep.js';
 import { BatteryGuard } from './src/reolink/batteryGuard.js';
 import { ReolinkAuthError } from './src/reolink/api.js';
 import {
@@ -366,7 +367,9 @@ async function publishDevices() {
   }
 
   const report = newDiscoveryReport();
-  const devices = await buildDiscoveredDevices(gladys, config, report);
+  const devices = await buildDiscoveredDevices(gladys, config, report, {
+    sweep: sweepLocalNetwork,
+  });
   await gladys.publishDiscoveredDevices(devices);
 
   // Declare the battery models to the guard right away. It must know a camera
@@ -635,7 +638,9 @@ gladys.onAction('test_connection', async () => {
     }
 
     const report = newDiscoveryReport();
-    const devices = await buildDiscoveredDevices(gladys, config, report);
+    const devices = await buildDiscoveredDevices(gladys, config, report, {
+      sweep: sweepLocalNetwork,
+    });
     if (devices.length === 0) {
       fail(noCameraMessage(report, MESSAGES.testNoAnswer));
     }

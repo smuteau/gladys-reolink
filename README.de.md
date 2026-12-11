@@ -67,6 +67,7 @@ Die Integration deklariert kein eigenes Dashboard-Widget: Die Kameras nutzen das
 flowchart LR
   G[(Gladys)] -- "UDP-Broadcast, Port 2000" --> N((lokales Netzwerk))
   N -- "Antworten" --> D[Erkennung]
+  I -- "Suchlauf: GetDevInfo auf 80/443, ohne Passwort" --> N
   D --> R[Fähigkeiten, Kanäle, RTSP- und ONVIF-Ports]
   R -- "publishDiscoveredDevices" --> G
   C[Kabelgebundene Kamera] -- "HTTP-API: Snap, Zustände, Befehle" --> I[Integration]
@@ -90,6 +91,9 @@ sequenceDiagram
   G->>I: Suchanfrage
   I->>G: scanNetwork udp-active-broadcast (Port 2000)
   G-->>I: antwortende Adressen
+  I->>G: scanNetwork ssdp (um das lokale Netzwerk zu kennen)
+  G-->>I: Adressen der Nachbarn
+  I->>C: GetDevInfo ohne Passwort, an jede Adresse (80/443)
   I->>C: GetDevInfo, GetAbility, GetAiState, GetEnc, GetNetPort
   I->>G: publishDiscoveredDevices (ein Gerät pro Kamera)
   U->>G: Kamera hinzufügen
@@ -205,8 +209,10 @@ wann die Kamera wieder geladen ist.
 
 Nur `local`. Die Integration erreicht jede Kamera im lokalen Netzwerk über ihre dokumentierte HTTP-API, ONVIF und
 RTSP; sie ruft nie einen Reolink-Server auf. Die Erkennung läuft über Gladys, das im Auftrag der Integration auf
-UDP-Port 2000 sendet (ein Container empfängt nie einen Broadcast des lokalen Netzwerks). Kameras in einem anderen VLAN
-können per Adresse eingetragen werden.
+UDP-Port 2000 sendet (ein Container empfängt nie einen Broadcast des lokalen Netzwerks). Die Integration fragt außerdem
+jede Adresse des lokalen Netzwerks nach ihrer HTTP-API, ohne ein Passwort zu senden: bis zu drei /24-Netzwerke,
+ermittelt aus den bereits bekannten Adressen und einer SSDP-Suche durch Gladys. Kameras in einem anderen VLAN können
+per Adresse eingetragen werden.
 
 ## Entwicklung
 
@@ -258,16 +264,16 @@ flowchart LR
 
 ## Fehlerbehebung
 
-| Symptom                                               | Wahrscheinliche Ursache                                                                      |
-| ----------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Die Suche findet keine Kamera                         | Broadcast gefiltert oder anderes VLAN: Adresse unter „Kameraadressen“ eintragen              |
-| „Verbindung abgelehnt“ beim Test                      | falsches Passwort oder ein Gastkonto, das die Kameraeinstellungen nicht lesen darf           |
-| Das Live-Video startet nicht                          | RTSP ist auf der Kamera aus: in der Reolink-App aktivieren, dann erneut suchen               |
-| Erkennungen kommen mehrere Sekunden zu spät           | die Kamera wird abgefragt: ONVIF aus, Akkumodell oder hinter einem Hub (siehe Test)          |
-| Das Dashboard-Bild ist eingefroren                    | Akkukamera vom Schutz pausiert (Akkustand prüfen) oder sehr langes Intervall                 |
-| Der Scheinwerfer schaltet sich von selbst aus         | der Beleuchtungsplan der Kamera; Gladys erweitert ihn nur, solange es ihn eingeschaltet hält |
-| In Preset fehlt eine Position                         | Positionen werden bei der Suche gelesen: nach dem Speichern erneut suchen                    |
-| Kein „Charging“ bei einer früher hinzugefügten Kamera | neue Funktion: Entdecken → Suchen, dann die Kamera **aktualisieren**                         |
+| Symptom                                               | Wahrscheinliche Ursache                                                                        |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Die Suche findet keine Kamera                         | HTTP und HTTPS auf der Kamera aus, oder anderes VLAN: Adresse unter „Kameraadressen“ eintragen |
+| „Verbindung abgelehnt“ beim Test                      | falsches Passwort oder ein Gastkonto, das die Kameraeinstellungen nicht lesen darf             |
+| Das Live-Video startet nicht                          | RTSP ist auf der Kamera aus: in der Reolink-App aktivieren, dann erneut suchen                 |
+| Erkennungen kommen mehrere Sekunden zu spät           | die Kamera wird abgefragt: ONVIF aus, Akkumodell oder hinter einem Hub (siehe Test)            |
+| Das Dashboard-Bild ist eingefroren                    | Akkukamera vom Schutz pausiert (Akkustand prüfen) oder sehr langes Intervall                   |
+| Der Scheinwerfer schaltet sich von selbst aus         | der Beleuchtungsplan der Kamera; Gladys erweitert ihn nur, solange es ihn eingeschaltet hält   |
+| In Preset fehlt eine Position                         | Positionen werden bei der Suche gelesen: nach dem Speichern erneut suchen                      |
+| Kein „Charging“ bei einer früher hinzugefügten Kamera | neue Funktion: Entdecken → Suchen, dann die Kamera **aktualisieren**                           |
 
 Ausführliche Logs: die Umgebungsvariable `DEBUG=gladys-integration-sdk` am Container setzen.
 

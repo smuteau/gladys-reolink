@@ -33,7 +33,7 @@ Der Verbindungstest meldet Kamera für Kamera, wenn RTSP deaktiviert ist.
 
 ### Wenn eine Kamera nicht gefunden wird
 
-Gladys sucht Ihre Kameras per Netzwerk-Broadcast. Manche Router filtern ihn, und eine Kamera in einem anderen VLAN empfängt ihn nie. Geben Sie in diesem Fall ihre Adresse unter **Kameraadressen** im Bereich „Erweitert“ ein:
+Gladys sucht Ihre Kameras auf zwei Wegen: per Netzwerk-Broadcast und indem es jede Adresse Ihres lokalen Netzwerks, ohne ein Passwort zu senden, nach dem HTTP- oder HTTPS-Zugang einer Reolink-Kamera fragt. Eine Kamera wird also nur gefunden, wenn ihr HTTP oder HTTPS aktiviert ist. Eine Kamera in einem anderen VLAN wird nie gefunden: Geben Sie in diesem Fall ihre Adresse unter **Kameraadressen** im Bereich „Erweitert“ ein:
 
 ```
 192.168.1.42, 192.168.1.43

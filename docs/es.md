@@ -33,7 +33,7 @@ La prueba de conexión le indica, cámara por cámara, cuándo RTSP está desact
 
 ### Si no se encuentra una cámara
 
-Gladys busca sus cámaras mediante un broadcast de red. Algunos routers lo filtran, y una cámara en otra VLAN nunca lo recibe. En ese caso, introduzca su dirección en **Direcciones de las cámaras**, en la sección Avanzado:
+Gladys busca sus cámaras de dos maneras: mediante un broadcast de red y preguntando a cada dirección de su red local, sin enviar ninguna contraseña, por el acceso HTTP o HTTPS de una cámara Reolink. Por tanto, una cámara solo se encuentra si su HTTP o su HTTPS está activado. Una cámara en otra VLAN nunca se encuentra: en ese caso, introduzca su dirección en **Direcciones de las cámaras**, en la sección Avanzado:
 
 ```
 192.168.1.42, 192.168.1.43

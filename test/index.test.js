@@ -63,6 +63,10 @@ mock.module('../src/reolink/sessions.js', {
     },
   },
 });
+// The network sweep would ask real addresses: it finds nothing here.
+mock.module('../src/reolink/sweep.js', {
+  namedExports: { sweepLocalNetwork: async () => [] },
+});
 mock.module('../src/reolink/snapshot.js', {
   namedExports: { captureImage: async () => IMAGE },
 });

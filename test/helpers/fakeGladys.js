@@ -28,6 +28,7 @@ export function fakeGladys({ devices = [], scanResults = [], scanError = null } 
       images: [],
       discovered: [],
       connectionStatus: [],
+      sceneEvents: [],
     },
 
     externalIds(type, platformId) {
@@ -46,6 +47,11 @@ export function fakeGladys({ devices = [], scanResults = [], scanError = null } 
 
     async publishCameraImage(deviceExternalId, image) {
       this.published.images.push({ deviceExternalId, image });
+      return { success: true };
+    },
+
+    async publishSceneEvent(key, data) {
+      this.published.sceneEvents.push({ key, data });
       return { success: true };
     },
 

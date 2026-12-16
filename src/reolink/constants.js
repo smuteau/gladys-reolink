@@ -435,6 +435,19 @@ export const PTZ_STEP_SPEED = 16;
  */
 export const DETECTION_RESET_MS = 30 * 1000;
 
+// --- Reachability --------------------------------------------------------------
+
+/**
+ * When a camera that stopped answering is reported offline: after this many
+ * failed checks in a row AND this long since its last answer. Both, because
+ * the checks run at the event interval (15 s by default, less if the user
+ * lowered it): a count alone would call a Wi-Fi blip an outage on a fast
+ * interval, a duration alone would fire on a single failed check after a
+ * quiet spell.
+ */
+export const OFFLINE_AFTER_FAILURES = 3;
+export const OFFLINE_AFTER_MS = 60 * 1000;
+
 // --- Images ------------------------------------------------------------------
 
 /**

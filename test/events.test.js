@@ -549,3 +549,162 @@ test('a sleeping camera is not polled at all', async () => {
   await watcher.checkDevice(device);
   assert.equal(api.batches.length, 0);
 });
+
+/**
+ * A reachability stand-in recording what the watcher told it.
+ * @returns {object} The fake, with `calls` as `['seen'|'failed', name]`.
+ */
+function fakeReachability() {
+  return {
+    calls: [],
+    async seen(device) {
+      this.calls.push(['seen', device.name]);
+    },
+    async failed(device) {
+      this.calls.push(['failed', device.name]);
+    },
+  };
+}
+
+test('a detection fires the "detection" scene trigger, after its image', async () => {
+  const device = fakeDevice({ capabilities: 'ai_people' });
+  const gladys = fakeGladys({ devices: [device] });
+  const order = [];
+  const idle = fakeApi({ GetMdState: { state: 0 }, GetAiState: { channel: 0, people: 0 } });
+  const sessions = fakeSessions({ api: idle, camera: { name: device.name, channel: 0 } });
+  const watcher = new EventWatcher({
+    gladys,
+    sessions,
+    onDetection: async (target, kind) => {
+      order.push(`image:${kind}`);
+    },
+  });
+  watcher.config = { capture_timeout: 10 };
+  const publishSceneEvent = gladys.publishSceneEvent.bind(gladys);
+  gladys.publishSceneEvent = async (key, data) => {
+    order.push(`event:${data.type}`);
+    return publishSceneEvent(key, data);
+  };
+
+  await watcher.checkDevice(device); // baseline: no event
+  assert.deepEqual(gladys.published.sceneEvents, []);
+
+  const firing = fakeApi({ GetMdState: { state: 1 }, GetAiState: { channel: 0, people: 1 } });
+  sessions.swap({ api: firing, camera: { name: device.name, channel: 0 } });
+  await watcher.checkDevice(device);
+  // Still firing: one event per start, not one per round.
+  await watcher.checkDevice(device);
+
+  assert.deepEqual(gladys.published.sceneEvents, [
+    {
+      key: 'detection',
+      data: { camera: device.external_id, camera_name: 'Garden', type: 'motion' },
+    },
+    {
+      key: 'detection',
+      data: { camera: device.external_id, camera_name: 'Garden', type: 'person' },
+    },
+  ]);
+  // The image first: "Send a camera image" right after the trigger sends it.
+  assert.deepEqual(order, ['image:motion', 'event:motion', 'image:people', 'event:person']);
+  watcher.stop();
+});
+
+test('a doorbell press is not a "detection" event', async () => {
+  // The core has its own trigger for it ("the doorbell rings").
+  const { watcher, gladys, device, sessions } = setup({
+    answers: { GetMdState: { state: 0 }, GetAlarm: { visitor: { support: 1, alarm_state: 0 } } },
+    capabilities: 'doorbell',
+  });
+  await watcher.checkDevice(device);
+  const ringing = fakeApi({
+    GetMdState: { state: 0 },
+    GetAlarm: { visitor: { support: 1, alarm_state: 1 } },
+  });
+  sessions.swap({ api: ringing, camera: { name: device.name, channel: 0 } });
+  await watcher.checkDevice(device);
+
+  assert.deepEqual(statesFor(gladys, 'doorbell'), [0, 1]);
+  assert.deepEqual(gladys.published.sceneEvents, []);
+  watcher.stop();
+});
+
+test('a camera that answers is seen, one that fails is reported', async () => {
+  const device = fakeDevice();
+  const gladys = fakeGladys({ devices: [device] });
+  const reachability = fakeReachability();
+  const failing = {
+    ...fakeApi(),
+    async sendBatch() {
+      throw new Error('REOLINK_TIMEOUT');
+    },
+  };
+  const sessions = fakeSessions({
+    api: fakeApi({ GetMdState: { state: 0 } }),
+    camera: { name: device.name, channel: 0 },
+  });
+  const watcher = new EventWatcher({ gladys, sessions, reachability });
+  watcher.config = { capture_timeout: 10 };
+
+  await watcher.checkDevice(device);
+  sessions.swap({ api: failing, camera: { name: device.name, channel: 0 } });
+  await watcher.checkDevice(device);
+
+  assert.deepEqual(reachability.calls, [
+    ['seen', 'Garden'],
+    ['failed', 'Garden'],
+  ]);
+});
+
+test('behind a hub: asleep is present, gone or a silent hub is a failure', async () => {
+  const garden = fakeDevice({ platformId: 'UID1', name: 'Garden', ip: '192.168.1.50', channel: 0 });
+  const gate = fakeDevice({ platformId: 'UID2', name: 'Gate', ip: '192.168.1.50', channel: 1 });
+  const gladys = fakeGladys({ devices: [garden, gate] });
+  const api = fakeApi({
+    GetChannelstatus: {
+      count: 2,
+      status: [
+        { channel: 0, online: 1, sleep: 1 },
+        { channel: 1, online: 0, sleep: 0 },
+      ],
+    },
+  });
+  const reachability = fakeReachability();
+  const sessions = fakeSessions({ api, camera: { name: 'Hub', channel: 0 } });
+  const watcher = new EventWatcher({
+    gladys,
+    batteryGuard: new BatteryGuard(),
+    sessions,
+    reachability,
+  });
+  watcher.config = { capture_timeout: 10 };
+
+  await watcher.refreshSleepStates([garden, gate]);
+  assert.deepEqual(reachability.calls, [
+    ['seen', 'Garden'],
+    ['failed', 'Gate'],
+  ]);
+
+  // The camera its hub reports gone is not queried: the hub would only answer
+  // errors for its channel.
+  api.batches = [];
+  await watcher.checkDevice(gate);
+  assert.equal(api.batches.length, 0);
+
+  // The hub stops answering: every camera behind it fails, asleep ones too.
+  reachability.calls = [];
+  sessions.swap({
+    api: {
+      ...api,
+      async send() {
+        throw new Error('REOLINK_TIMEOUT');
+      },
+    },
+    camera: { name: 'Hub', channel: 0 },
+  });
+  await watcher.refreshSleepStates([garden, gate]);
+  assert.deepEqual(reachability.calls, [
+    ['failed', 'Garden'],
+    ['failed', 'Gate'],
+  ]);
+});

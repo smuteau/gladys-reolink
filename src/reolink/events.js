@@ -27,7 +27,7 @@
 import { logger } from '@gladysassistant/integration-sdk';
 import { cameraIds, parsePlatformId, deviceHasCapability, getParam } from '../devices.js';
 import { aiStateOf, aiTypesOf } from './capabilities.js';
-import { readSleepStates } from './channels.js';
+import { readChannelStates } from './channels.js';
 import { ReolinkOnvif } from './onvif.js';
 import { resolveAccount } from '../config.js';
 import {
@@ -48,12 +48,36 @@ import {
  * Motion has no capability gate: every Reolink camera answers `GetMdState`.
  */
 const DETECTIONS = [
-  { capability: null, suffix: FEATURE_SUFFIXES.MOTION, key: 'motion' },
-  { capability: CAPABILITIES.AI_PEOPLE, suffix: FEATURE_SUFFIXES.AI_PEOPLE, key: 'people' },
-  { capability: CAPABILITIES.AI_VEHICLE, suffix: FEATURE_SUFFIXES.AI_VEHICLE, key: 'vehicle' },
-  { capability: CAPABILITIES.AI_ANIMAL, suffix: FEATURE_SUFFIXES.AI_ANIMAL, key: 'animal' },
+  { capability: null, suffix: FEATURE_SUFFIXES.MOTION, key: 'motion', sceneType: 'motion' },
+  {
+    capability: CAPABILITIES.AI_PEOPLE,
+    suffix: FEATURE_SUFFIXES.AI_PEOPLE,
+    key: 'people',
+    sceneType: 'person',
+  },
+  {
+    capability: CAPABILITIES.AI_VEHICLE,
+    suffix: FEATURE_SUFFIXES.AI_VEHICLE,
+    key: 'vehicle',
+    sceneType: 'vehicle',
+  },
+  {
+    capability: CAPABILITIES.AI_ANIMAL,
+    suffix: FEATURE_SUFFIXES.AI_ANIMAL,
+    key: 'animal',
+    sceneType: 'animal',
+  },
+  // The doorbell has its own scene trigger in the core ("the doorbell rings"),
+  // so it is not one of the types of the "detection" trigger.
   { capability: CAPABILITIES.DOORBELL, suffix: FEATURE_SUFFIXES.DOORBELL, key: 'doorbell' },
 ];
+
+/**
+ * The scene trigger fired when a detection starts, on any camera. Its key and
+ * the `type` values (the `sceneType` above) are stored in the user's scenes:
+ * never renamed.
+ */
+export const DETECTION_SCENE_TRIGGER = 'detection';
 
 /**
  * Tell whether a device may take its detections from ONVIF.
@@ -123,6 +147,7 @@ export class EventWatcher {
    * capture and the actuators use rather than opening its own.
    * @param {(options: object) => object} [options.createOnvifClient] - Builds
    * the ONVIF client of one camera; replaced in the tests.
+   * @param {object} [options.reachability] - Told which cameras answer.
    */
   constructor({
     gladys,
@@ -130,8 +155,16 @@ export class EventWatcher {
     onDetection,
     sessions,
     createOnvifClient = (options) => new ReolinkOnvif(options),
+    reachability = null,
   }) {
     this.createOnvifClient = createOnvifClient;
+    this.reachability = reachability;
+    /**
+     * The cameras their hub reports as gone (unpaired, out of range), by
+     * device external id: not queried until the hub sees them again.
+     * @type {Set<string>}
+     */
+    this.goneBehindHub = new Set();
     this.gladys = gladys;
     this.batteryGuard = batteryGuard;
     this.onDetection = onDetection;
@@ -339,6 +372,7 @@ export class EventWatcher {
     const ids = cameraIds(this.gladys, platformId);
     await this.publishDetection(device, ids.feature(detection.suffix), event.active, {
       kind: event.kind,
+      sceneType: detection.sceneType,
       // An ONVIF message IS a change, unlike a polled state: a detection that
       // starts before the first poll must still fire. Only the snapshot a
       // camera sends right after subscribing describes a past state.
@@ -348,7 +382,7 @@ export class EventWatcher {
   }
 
   /**
-   * Ask each hub which of its cameras are asleep, and tell the guard.
+   * Ask each hub which of its cameras are asleep or gone, and tell the guard.
    *
    * Grouped by address: a hub answers for ALL its cameras in one command, so
    * five devices cost one request. Devices reached directly are skipped
@@ -394,14 +428,31 @@ export class EventWatcher {
           if (!client) {
             return;
           }
-          const states = await readSleepStates(client.api);
-          group.forEach((device) => {
-            const channel = Number(getParam(device, DEVICE_PARAMS.CHANNEL)) || 0;
-            const asleep = states.get(channel);
-            if (asleep !== undefined) {
-              this.batteryGuard.setSleeping(device.external_id, asleep);
+          const states = await readChannelStates(client.api);
+          for (const device of group) {
+            // The hub itself did not answer: none of its cameras can be reached,
+            // asleep ones included.
+            if (!states) {
+              await this.reachability?.failed(device);
+              continue;
             }
-          });
+            const channel = Number(getParam(device, DEVICE_PARAMS.CHANNEL)) || 0;
+            const state = states.get(channel);
+            if (!state) {
+              continue;
+            }
+            if (!state.online) {
+              this.goneBehindHub.add(device.external_id);
+              await this.reachability?.failed(device);
+              continue;
+            }
+            this.goneBehindHub.delete(device.external_id);
+            // Online for its hub: present, even asleep, without being woken.
+            await this.reachability?.seen(device);
+            if (state.sleeping !== null) {
+              this.batteryGuard.setSleeping(device.external_id, state.sleeping);
+            }
+          }
         }),
     );
   }
@@ -425,11 +476,17 @@ export class EventWatcher {
     if (this.batteryGuard?.isSleeping(device.external_id)) {
       return;
     }
+    // Gone for its hub: the hub would only answer errors for its channel.
+    if (this.goneBehindHub.has(device.external_id)) {
+      return;
+    }
 
     // Pushed over ONVIF: nothing left to poll on a camera without a battery,
     // and the detections must not be published twice from two clocks.
     const pushed = this.isOnvifLive(device.external_id);
     if (pushed && !deviceHasCapability(device, CAPABILITIES.BATTERY)) {
+      // A live stream means the camera answers its pulls.
+      await this.reachability?.seen(device);
       return;
     }
 
@@ -456,6 +513,7 @@ export class EventWatcher {
       // the last ring.
       await this.publishDetection(device, ids.feature(detection.suffix), states[detection.key], {
         kind: detection.key,
+        sceneType: detection.sceneType,
       });
     }
   }
@@ -501,8 +559,10 @@ export class EventWatcher {
       // The session may be the problem, so the client is dropped: the next round
       // builds a fresh one rather than reusing a token the camera forgot.
       this.sessions.drop(device);
+      await this.reachability?.failed(device);
       return null;
     }
+    await this.reachability?.seen(device);
 
     /**
      * Find the answer of one command in the batch.
@@ -597,6 +657,8 @@ export class EventWatcher {
    * @param {boolean} detected - Whether the detection is currently firing.
    * @param {object} options - How to treat it.
    * @param {string} options.kind - What it is, for the logs and the callback.
+   * @param {string} [options.sceneType] - Its `type` in the "detection" scene
+   * trigger; none for a detection the trigger does not offer.
    * @param {boolean} [options.resets] - Whether it must come back down.
    * @param {boolean} [options.edge] - The value is a CHANGE reported by the
    * camera, not a state read: it is published even before any baseline.
@@ -609,7 +671,7 @@ export class EventWatcher {
     device,
     featureId,
     detected,
-    { kind, resets = true, edge = false, resetMs = DETECTION_RESET_MS },
+    { kind, sceneType, resets = true, edge = false, resetMs = DETECTION_RESET_MS },
   ) {
     const previous = this.published.get(featureId);
     const value = detected ? 1 : 0;
@@ -652,6 +714,17 @@ export class EventWatcher {
       await this.onDetection(device, kind).catch((e) =>
         logger.debug(`Capturing the image after a ${kind} detection failed: ${e.message}`),
       );
+    }
+    // After the capture: a scene that sends the camera image on this trigger
+    // then sends the image of the detection, not one taken minutes before.
+    if (sceneType) {
+      await this.gladys
+        .publishSceneEvent(DETECTION_SCENE_TRIGGER, {
+          camera: device.external_id,
+          camera_name: device.name,
+          type: sceneType,
+        })
+        .catch((e) => logger.debug(`Firing the ${kind} scene trigger failed: ${e.message}`));
     }
   }
 

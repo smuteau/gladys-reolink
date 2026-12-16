@@ -442,6 +442,166 @@
       "timeout_seconds": 120
     }
   ],
+  "scene_triggers": [
+    {
+      "key": "detection",
+      "label": {
+        "en": "Reolink: detection",
+        "fr": "Reolink : détection"
+      },
+      "description": {
+        "en": "A camera detects motion, a person, a vehicle or an animal. The camera image is already the one of the detection, so \"Send a camera image\" can follow directly.",
+        "fr": "Une caméra détecte un mouvement, une personne, un véhicule ou un animal. L'image de la caméra est déjà celle de la détection : « Envoyer une image de caméra » peut suivre directement."
+      },
+      "fields": [
+        {
+          "key": "camera",
+          "type": "multi_select",
+          "source": "devices",
+          "label": {
+            "en": "Cameras",
+            "fr": "Caméras"
+          },
+          "description": {
+            "en": "Empty: every camera.",
+            "fr": "Vide : toutes les caméras."
+          }
+        },
+        {
+          "key": "type",
+          "type": "multi_select",
+          "label": {
+            "en": "Detection",
+            "fr": "Détection"
+          },
+          "description": {
+            "en": "Empty: every detection.",
+            "fr": "Vide : toutes les détections."
+          },
+          "options": [
+            {
+              "value": "motion",
+              "label": {
+                "en": "Motion",
+                "fr": "Mouvement"
+              }
+            },
+            {
+              "value": "person",
+              "label": {
+                "en": "Person",
+                "fr": "Personne"
+              }
+            },
+            {
+              "value": "vehicle",
+              "label": {
+                "en": "Vehicle",
+                "fr": "Véhicule"
+              }
+            },
+            {
+              "value": "animal",
+              "label": {
+                "en": "Animal",
+                "fr": "Animal"
+              }
+            }
+          ]
+        }
+      ],
+      "variables": [
+        {
+          "key": "camera_name",
+          "type": "string",
+          "label": {
+            "en": "Camera name",
+            "fr": "Nom de la caméra"
+          }
+        },
+        {
+          "key": "type",
+          "type": "string",
+          "label": {
+            "en": "Detection (motion, person, vehicle, animal)",
+            "fr": "Détection (motion, person, vehicle, animal)"
+          }
+        }
+      ]
+    },
+    {
+      "key": "camera_offline",
+      "label": {
+        "en": "Reolink: camera offline",
+        "fr": "Reolink : caméra hors ligne"
+      },
+      "description": {
+        "en": "A camera stopped answering for at least a minute (power cut, Wi-Fi, empty battery, out of range of its hub).",
+        "fr": "Une caméra ne répond plus depuis au moins une minute (coupure de courant, Wi-Fi, batterie vide, hors de portée de son hub)."
+      },
+      "fields": [
+        {
+          "key": "camera",
+          "type": "multi_select",
+          "source": "devices",
+          "label": {
+            "en": "Cameras",
+            "fr": "Caméras"
+          },
+          "description": {
+            "en": "Empty: every camera.",
+            "fr": "Vide : toutes les caméras."
+          }
+        }
+      ],
+      "variables": [
+        {
+          "key": "camera_name",
+          "type": "string",
+          "label": {
+            "en": "Camera name",
+            "fr": "Nom de la caméra"
+          }
+        }
+      ]
+    },
+    {
+      "key": "camera_online",
+      "label": {
+        "en": "Reolink: camera back online",
+        "fr": "Reolink : caméra de nouveau en ligne"
+      },
+      "description": {
+        "en": "A camera reported offline answers again.",
+        "fr": "Une caméra signalée hors ligne répond de nouveau."
+      },
+      "fields": [
+        {
+          "key": "camera",
+          "type": "multi_select",
+          "source": "devices",
+          "label": {
+            "en": "Cameras",
+            "fr": "Caméras"
+          },
+          "description": {
+            "en": "Empty: every camera.",
+            "fr": "Vide : toutes les caméras."
+          }
+        }
+      ],
+      "variables": [
+        {
+          "key": "camera_name",
+          "type": "string",
+          "label": {
+            "en": "Camera name",
+            "fr": "Nom de la caméra"
+          }
+        }
+      ]
+    }
+  ],
   "scene_actions": [
     {
       "key": "take_fresh_image",

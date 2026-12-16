@@ -95,6 +95,20 @@ Le bouton de la sonnette apparaît comme une fonctionnalité **Sonnette** : le t
 
 L'éditeur de scènes propose **« Reolink : prendre une image fraîche »** : elle prend tout de suite une nouvelle image de la caméra choisie. Placez-la juste avant **« Envoyer une image de caméra »**, par exemple « quand on sonne, prendre une image fraîche de la sonnette et me l'envoyer » : sans elle, l'image envoyée est la dernière prise, qui peut dater de plusieurs minutes. Une caméra sur batterie est réveillée pour l'occasion, sauf si sa batterie est sous le niveau où aucune image n'est prise (voir Protection de la batterie).
 
+### Déclencheurs de scène
+
+L'éditeur de scènes propose trois déclencheurs Reolink. Leur champ **Caméras** laissé vide vaut pour toutes les caméras : une seule scène suffit au lieu d'une par caméra.
+
+| Déclencheur                              | Quand                                                                                                                      | Variables                                                             |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| **Reolink : détection**                  | Une caméra détecte un mouvement, une personne, un véhicule ou un animal (champ **Détection**, vide = toutes)               | Nom de la caméra, détection (`motion`, `person`, `vehicle`, `animal`) |
+| **Reolink : caméra hors ligne**          | Une caméra ne répond plus depuis au moins une minute : coupure de courant, Wi-Fi, batterie vide, hors de portée de son hub | Nom de la caméra                                                      |
+| **Reolink : caméra de nouveau en ligne** | Une caméra signalée hors ligne répond de nouveau                                                                           | Nom de la caméra                                                      |
+
+Quand **Reolink : détection** se déclenche, l'image de la caméra est déjà celle de la détection : « Envoyer une image de caméra » peut suivre directement, par exemple « quand une personne est détectée par n'importe quelle caméra, m'envoyer son image ». La sonnette n'en fait pas partie : utilisez « Si la sonnette sonne ».
+
+Une caméra endormie derrière un Home Hub n'est pas hors ligne : son hub dit qu'elle est là, sans la réveiller. Une caméra qui ne répondait déjà plus au démarrage de l'intégration ne déclenche rien, pour ne pas la signaler de nouveau à chaque redémarrage ou mise à jour.
+
 ### Caméras motorisées (PTZ)
 
 - **Déplacement** affiche des flèches sur le tableau de bord. Chaque appui déplace la caméra d'un petit pas, qui s'arrête de lui-même — une scène qui envoie un mouvement ne laisse jamais la caméra tourner. Une caméra dotée seulement d'un zoom n'a que les boutons de zoom.

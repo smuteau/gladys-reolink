@@ -326,11 +326,35 @@ export async function listChannels(api, devInfo) {
 }
 
 /**
- * Re-read which cameras behind a host are asleep.
+ * Re-read the state of every camera behind a host: asleep, and still paired.
  *
  * Cheap by design: one command for the WHOLE hub, whatever the number of
  * cameras. That is the point — asking each battery camera whether it is awake
  * would wake it, which is exactly what the answer is meant to prevent.
+ * @param {object} api - The API client.
+ * @returns {Promise<Map<number, { sleeping: boolean|null, online: boolean }>|null>}
+ * The state per channel, or null when the host did not answer.
+ * @example
+ * const states = await readChannelStates(api);
+ */
+export async function readChannelStates(api) {
+  let value;
+  try {
+    value = await api.send('GetChannelstatus');
+  } catch (e) {
+    logger.debug(`Reading the channel states of ${api.ip} failed: ${e.message}`);
+    return null;
+  }
+  /** @type {Map<number, { sleeping: boolean|null, online: boolean }>} */
+  const states = new Map();
+  parseChannelStatus(value).forEach((entry) => {
+    states.set(entry.channel, { sleeping: entry.sleeping, online: entry.online });
+  });
+  return states;
+}
+
+/**
+ * Re-read which cameras behind a host are asleep.
  * @param {object} api - The API client.
  * @returns {Promise<Map<number, boolean>>} Sleep state per channel; missing when unknown.
  * @example
@@ -339,16 +363,9 @@ export async function listChannels(api, devInfo) {
 export async function readSleepStates(api) {
   /** @type {Map<number, boolean>} */
   const states = new Map();
-  let value;
-  try {
-    value = await api.send('GetChannelstatus');
-  } catch (e) {
-    logger.debug(`Reading the sleep states of ${api.ip} failed: ${e.message}`);
-    return states;
-  }
-  parseChannelStatus(value).forEach((entry) => {
+  (await readChannelStates(api))?.forEach((entry, channel) => {
     if (entry.sleeping !== null) {
-      states.set(entry.channel, entry.sleeping);
+      states.set(channel, entry.sleeping);
     }
   });
   return states;

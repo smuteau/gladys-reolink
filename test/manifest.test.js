@@ -252,3 +252,17 @@ test('catalog keywords, worldwide (Gladys 5.3.0)', () => {
   // Reolink cameras are sold worldwide and talk on the LAN only.
   assert.equal(manifest.countries, undefined);
 });
+
+test('every scene trigger the manifest declares is fired by the code', async () => {
+  // A trigger the code never fires is a scene card that never starts a scene.
+  const source = ['../index.js', '../src/reolink/events.js']
+    .map((path) => readFileSync(new URL(path, import.meta.url), 'utf-8'))
+    .join('\n');
+  for (const trigger of manifest.scene_triggers ?? []) {
+    assert.match(
+      source,
+      new RegExp(`'${trigger.key}'`),
+      `the trigger "${trigger.key}" is never fired`,
+    );
+  }
+});

@@ -29,6 +29,7 @@ import {
 } from './src/devices.js';
 import { captureImage } from './src/reolink/snapshot.js';
 import { EventWatcher } from './src/reolink/events.js';
+import { Reachability } from './src/reolink/reachability.js';
 import { SessionPool } from './src/reolink/sessions.js';
 import { sweepLocalNetwork } from './src/reolink/sweep.js';
 import { BatteryGuard } from './src/reolink/batteryGuard.js';
@@ -324,10 +325,29 @@ function stopImageRefresh() {
 // --- Event watching: motion, AI detections, doorbell, battery ----------------
 // A detection also pushes a fresh image, so the dashboard widget shows what
 // triggered it without waiting for the user to open it.
+// --- Scene triggers: a camera stops answering, or comes back -----------------
+// The watcher notices it, `Reachability` decides when it is a real outage.
+const reachability = new Reachability({
+  onChange: async (device, online) => {
+    if (online) {
+      logger.info(`"${device.name}" answers again`);
+    } else {
+      logger.warn(`"${device.name}" stopped answering: reported offline`);
+    }
+    await gladys
+      .publishSceneEvent(online ? 'camera_online' : 'camera_offline', {
+        camera: device.external_id,
+        camera_name: device.name,
+      })
+      .catch((e) => logger.debug(`Firing the reachability scene trigger failed: ${e.message}`));
+  },
+});
+
 const watcher = new EventWatcher({
   gladys,
   batteryGuard,
   sessions,
+  reachability,
   onDetection: async (device) => {
     const image = await captureDeviceImage(device);
     await gladys.publishCameraImage(device.external_id, image);

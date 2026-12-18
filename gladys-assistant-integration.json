@@ -9,7 +9,7 @@
     "es": "Sus cámaras Reolink en Gladys: imágenes, detecciones instantáneas, foco, sirena y PTZ."
   },
   "version": "1.9.0",
-  "docker_image": "ghcr.io/william-de71/gladys-reolink:1.9.0",
+  "docker_image": "ghcr.io/smuteau/gladys-reolink:scene-triggers",
   "gladys_version": ">=5.3.0",
   "cover_image": "https://raw.githubusercontent.com/William-De71/gladys-reolink/main/cover.jpg",
   "categories": ["security"],

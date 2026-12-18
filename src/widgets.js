@@ -81,15 +81,15 @@ export function formatWhen(at, language, now = Date.now()) {
 }
 
 /**
- * The badge colour of each detection type in the overview, so that a person
- * or a vehicle stands out from a mere motion.
+ * The badge colour of each detection type in the overview: one each, none
+ * grey, so that the type reads at a glance.
  */
-const KIND_COLORS = {
-  motion: WIDGET_COLORS.NEUTRAL,
+export const KIND_COLORS = {
+  motion: WIDGET_COLORS.INFO,
   people: WIDGET_COLORS.WARNING,
   vehicle: WIDGET_COLORS.PRIMARY,
   animal: WIDGET_COLORS.SUCCESS,
-  doorbell: WIDGET_COLORS.INFO,
+  doorbell: WIDGET_COLORS.DANGER,
 };
 
 /**
@@ -323,14 +323,12 @@ function detectionValue(detection, language, now) {
  * The content of the overview widget.
  * @param {object[]} views - What `cameraView` returned for each camera.
  * @param {string} language - The user's language.
- * @param {{ pauseRefresh: number, stopAll: number }} thresholds - The battery
- * thresholds of the configuration: orange below the first, red below the second.
  * @param {number} [now] - The current time, in ms.
  * @returns {object} The widget content.
  * @example
- * buildOverviewContent(views, 'fr', { pauseRefresh: 50, stopAll: 30 });
+ * buildOverviewContent(views, 'fr');
  */
-export function buildOverviewContent(views, language, thresholds, now = Date.now()) {
+export function buildOverviewContent(views, language, now = Date.now()) {
   const t = (text) => pick(text, language);
   if (views.length === 0) {
     return {
@@ -339,7 +337,7 @@ export function buildOverviewContent(views, language, thresholds, now = Date.now
     };
   }
   const items = views.slice(0, OVERVIEW_MAX_CAMERAS).map((view) => {
-    const item = { title: view.name, ...overviewRow(view, language, thresholds, now) };
+    const item = { title: view.name, ...overviewRow(view, language, now) };
     if (view.images) {
       item.image = view.images.thumb;
     }
@@ -363,49 +361,37 @@ export function buildOverviewContent(views, language, thresholds, now = Date.now
 /**
  * The subtitle and the badge of a camera row.
  *
- * The one badge goes to what matters most: "Offline", else a battery below the
- * pause threshold, else the type of the last detection in its colour. The
- * subtitle then says what the badge leaves out.
+ * The badge is the type of the last detection, in its colour; the subtitle
+ * its time, after "Offline" when the camera stopped answering, before the
+ * battery level of a battery camera.
  * @param {object} view - What `cameraView` returned.
  * @param {string} language - The user's language.
- * @param {{ pauseRefresh: number, stopAll: number }} thresholds - The battery
- * thresholds.
  * @param {number} now - The current time, in ms.
  * @returns {{ subtitle: string, badge?: object }} The row parts.
  * @example
- * overviewRow(view, 'fr', { pauseRefresh: 50, stopAll: 30 }, Date.now());
+ * overviewRow(view, 'fr', Date.now());
  */
-function overviewRow(view, language, thresholds, now) {
+function overviewRow(view, language, now) {
   const t = (text) => pick(text, language);
   const active = view.detections.find((detection) => detection.active);
   const latest =
     active || view.detections.filter((detection) => detection.at).sort((a, b) => b.at - a.at)[0];
   const level = view.battery?.level;
-  const hasLevel = Number.isFinite(level);
-  const withKind = latest
-    ? `${t(WIDGET_TEXTS.kinds[latest.key])} · ${detectionValue(latest, language, now)}`
-    : t(WIDGET_TEXTS.noDetection);
-
+  const parts = [];
   if (view.offline) {
-    return {
-      subtitle: withKind,
-      badge: { text: t(WIDGET_TEXTS.offline), color: WIDGET_COLORS.DANGER },
-    };
+    // First: a narrow column cuts the end of the line.
+    parts.push(t(WIDGET_TEXTS.offline));
   }
-  if (hasLevel && level < thresholds.pauseRefresh) {
-    const color = level < thresholds.stopAll ? WIDGET_COLORS.DANGER : WIDGET_COLORS.WARNING;
-    return { subtitle: withKind, badge: { text: formatPercent(level, language), color } };
+  parts.push(latest ? detectionValue(latest, language, now) : t(WIDGET_TEXTS.noDetection));
+  // An offline camera's level is its last reading, not worth the room.
+  if (!view.offline && Number.isFinite(level)) {
+    parts.push(`${t(WIDGET_TEXTS.battery)} ${formatPercent(level, language)}`);
   }
+  const row = { subtitle: parts.join(' · ') };
   if (latest) {
-    const when = detectionValue(latest, language, now);
-    return {
-      subtitle: hasLevel ? `${when} · ${formatPercent(level, language)}` : when,
-      badge: { text: t(WIDGET_TEXTS.kinds[latest.key]), color: KIND_COLORS[latest.key] },
-    };
+    row.badge = { text: t(WIDGET_TEXTS.kinds[latest.key]), color: KIND_COLORS[latest.key] };
   }
-  return hasLevel
-    ? { subtitle: withKind, badge: { text: formatPercent(level, language) } }
-    : { subtitle: withKind };
+  return row;
 }
 
 /**

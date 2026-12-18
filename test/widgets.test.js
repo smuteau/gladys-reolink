@@ -16,14 +16,15 @@ import {
   buildCameraContent,
   buildOverviewContent,
   formatWhen,
+  KIND_COLORS,
 } from '../src/widgets.js';
+import { DETECTION_KINDS } from '../src/reolink/events.js';
 import { WidgetImages } from '../src/widgetImages.js';
 import { buildDevice } from '../src/devices.js';
 import { fakeGladys } from './helpers/fakeGladys.js';
 import { SAMPLE_CAMERAS } from './helpers/samples.js';
 
 const IMAGE = 'image/jpg;base64,/9j/4AAQSkZJRgABAQ';
-const THRESHOLDS = { pauseRefresh: 50, stopAll: 30 };
 const NOW = new Date(2026, 11, 18, 15, 0).getTime();
 
 /**
@@ -176,7 +177,7 @@ test('the image key changes with the image, never with anything else', () => {
   assert.notEqual(second.thumb, first.thumb);
 });
 
-test('the overview: one row per camera, last detection, battery or offline badge', () => {
+test('the overview: one row per camera, its last detection as a coloured badge', () => {
   const doorbell = deviceWith(SAMPLE_CAMERAS.batteryDoorbell, {
     image: { last_value_string: IMAGE },
   });
@@ -188,7 +189,7 @@ test('the overview: one row per camera, last detection, battery or offline badge
     levels: { [doorbell.external_id]: 42 },
   });
   const views = [doorbell, driveway, shed].map((device) => cameraView(device, shared));
-  const content = buildOverviewContent(views, 'fr', THRESHOLDS, NOW);
+  const content = buildOverviewContent(views, 'fr', NOW);
 
   assert.deepEqual(validateWidgetContent(content), []);
   const [list] = byType(content, 'card-list');
@@ -197,46 +198,45 @@ test('the overview: one row per camera, last detection, battery or offline badge
 
   assert.equal(first.title, 'Front door');
   assert.match(first.image, /^thumb-[0-9a-f]{20}$/);
-  // The latest of the times, with its kind.
-  assert.equal(first.subtitle, `Personne · ${formatWhen(NOW - 60_000, 'fr', NOW)}`);
-  // Below the pause threshold: orange.
-  assert.deepEqual(first.badge, { text: '42\u202f%', color: 'warning' });
+  // The badge is the type of the latest detection, in its colour; the
+  // subtitle its time, then the battery level.
+  const latest = formatWhen(NOW - 60_000, 'fr', NOW);
+  assert.deepEqual(first.badge, { text: 'Personne', color: KIND_COLORS.people });
+  assert.equal(first.subtitle, `${latest} · Batterie 42\u202f%`);
 
-  // A wired camera that answers: the badge is the type of its last detection,
-  // in its colour, and the subtitle its time. No image yet: no image key.
-  assert.deepEqual(second.badge, { text: 'Personne', color: 'warning' });
-  assert.equal(second.subtitle, formatWhen(NOW - 60_000, 'fr', NOW));
+  // A wired camera: no battery. No image yet: no image key.
+  assert.deepEqual(second.badge, { text: 'Personne', color: KIND_COLORS.people });
+  assert.equal(second.subtitle, latest);
   assert.equal(second.image, undefined);
-  assert.deepEqual(third.badge, { text: 'Hors ligne', color: 'danger' });
+
+  // Offline first, so that a narrow column never cuts it.
+  assert.deepEqual(third.badge, { text: 'Mouvement', color: KIND_COLORS.motion });
+  assert.equal(third.subtitle, `Hors ligne · ${formatWhen(NOW - 3_600_000, 'fr', NOW)}`);
 
   const [button] = byType(content, 'button');
   assert.deepEqual(button.action, { key: WIDGET_ACTIONS.REFRESH_IMAGES });
 });
 
-test('the overview colours the battery by the thresholds of the configuration', () => {
-  const doorbell = deviceWith(SAMPLE_CAMERAS.batteryDoorbell);
-  const badgeAt = (level) => {
-    const view = cameraView(doorbell, sources({ levels: { [doorbell.external_id]: level } }));
-    return buildOverviewContent([view], 'en', THRESHOLDS, NOW).components[0].items[0].badge;
-  };
-  assert.deepEqual(badgeAt(80), { text: '80%' });
-  assert.deepEqual(badgeAt(49), { text: '49%', color: 'warning' });
-  assert.deepEqual(badgeAt(29), { text: '29%', color: 'danger' });
+test('every detection type has its own colour, none grey', () => {
+  const colors = DETECTION_KINDS.map(({ key }) => KIND_COLORS[key]);
+  assert.ok(colors.every(Boolean), 'a type without a colour');
+  assert.equal(new Set(colors).size, colors.length);
+  assert.ok(!colors.includes('neutral'));
 });
 
 test('the overview shows a detection firing now, and at most 8 cameras', () => {
   const shed = deviceWith(SAMPLE_CAMERAS.bare);
   const view = cameraView(shed, sources({ detecting: ['motion'] }));
-  const content = buildOverviewContent(Array(10).fill(view), 'en', THRESHOLDS, NOW);
+  const content = buildOverviewContent(Array(10).fill(view), 'en', NOW);
   const [list] = byType(content, 'card-list');
   assert.equal(list.items.length, OVERVIEW_MAX_CAMERAS);
   assert.equal(list.items[0].subtitle, 'now');
-  assert.deepEqual(list.items[0].badge, { text: 'Motion', color: 'neutral' });
+  assert.deepEqual(list.items[0].badge, { text: 'Motion', color: KIND_COLORS.motion });
   assert.deepEqual(validateWidgetContent(content), []);
 });
 
 test('an overview with no camera says so', () => {
-  const content = buildOverviewContent([], 'en', THRESHOLDS, NOW);
+  const content = buildOverviewContent([], 'en', NOW);
   assert.deepEqual(validateWidgetContent(content), []);
   assert.equal(content.components[0].text, 'No Reolink camera in Gladys yet.');
 });
@@ -271,40 +271,10 @@ test('the widget refreshes are sent at once, then held and grouped', async () =>
   nudger.stop();
 });
 
-test('the overview row: a battery above the pause threshold goes to the subtitle', () => {
+test('the overview row: no detection yet, no badge', () => {
   const doorbell = deviceWith(SAMPLE_CAMERAS.batteryDoorbell);
-  const times = { motion: NOW - 3_600_000, people: NOW - 60_000 };
-  const row = (level, extra = {}) =>
-    buildOverviewContent(
-      [
-        cameraView(
-          doorbell,
-          sources({ times, levels: { [doorbell.external_id]: level }, ...extra }),
-        ),
-      ],
-      'fr',
-      THRESHOLDS,
-      NOW,
-    ).components[0].items[0];
-
-  // Fine battery: the badge is the detection, the level joins the time.
-  const fine = row(85);
-  assert.deepEqual(fine.badge, { text: 'Personne', color: 'warning' });
-  assert.equal(fine.subtitle, `${formatWhen(NOW - 60_000, 'fr', NOW)} · 85\u202f%`);
-
-  // Below the threshold where nothing is captured: red, the detection moves
-  // to the subtitle.
-  const empty = row(20);
-  assert.deepEqual(empty.badge, { text: '20\u202f%', color: 'danger' });
-  assert.equal(empty.subtitle, `Personne · ${formatWhen(NOW - 60_000, 'fr', NOW)}`);
-
-  // No detection yet: the level, without colour.
-  const quiet = buildOverviewContent(
-    [cameraView(doorbell, sources({ levels: { [doorbell.external_id]: 85 } }))],
-    'fr',
-    THRESHOLDS,
-    NOW,
-  ).components[0].items[0];
-  assert.deepEqual(quiet.badge, { text: '85\u202f%' });
-  assert.equal(quiet.subtitle, 'Aucune détection');
+  const view = cameraView(doorbell, sources({ levels: { [doorbell.external_id]: 85 } }));
+  const [row] = buildOverviewContent([view], 'fr', NOW).components[0].items;
+  assert.equal(row.badge, undefined);
+  assert.equal(row.subtitle, 'Aucune détection · Batterie 85\u202f%');
 });

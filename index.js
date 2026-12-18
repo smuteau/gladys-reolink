@@ -1007,10 +1007,7 @@ gladys.onWidgetGet(WIDGETS.OVERVIEW, async ({ settings, language }) => {
   const views = overviewCameras(await freshDevices(), settings)
     .map(viewOf)
     .filter(Boolean);
-  return buildOverviewContent(views, widgetLanguage, {
-    pauseRefresh: batteryGuard.pauseRefresh,
-    stopAll: batteryGuard.stopAll,
-  });
+  return buildOverviewContent(views, widgetLanguage);
 });
 
 /**

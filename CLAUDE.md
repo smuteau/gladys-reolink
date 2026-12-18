@@ -48,6 +48,9 @@ src/reolink/onvif.js        ONVIF pull-point events, clock sync, fallback
 src/reolink/events.js       detections (ONVIF or polled) and battery
 src/reolink/batteryGuard.js capture throttling on battery models
 src/reolink/reachability.js when a camera is reported offline / back online
+src/reolink/detectionLog.js last detection times, saved under /data
+src/widgets.js              dashboard widgets: content, buttons, refreshes
+src/widgetImages.js         widget image keys and thumbnails
 gladys-assistant-integration.json   manifest
 docs/{en,fr,de,es}.md       user documentation, re-hosted by the store
 .github/scripts/release.mjs version, changelog, bump (tested in test/)
@@ -64,7 +67,9 @@ docs/{en,fr,de,es}.md       user documentation, re-hosted by the store
   actions. `test/structure.test.js` compares them to
   `test/fixtures/discovery.baseline.json` (version 1.3.0): features may be
   added, none may change or disappear. Never update the baseline to make a test
-  pass without a documented migration.
+  pass without a documented migration. The widget keys and their setting
+  keys too: a placed widget keeps its settings in the dashboard
+  (`test/manifest.test.js`).
 - **`should_poll` / `poll_frequency`** (milliseconds, one of
   `DEVICE_POLL_FREQUENCIES`) are never resynchronized on a device already
   created: the image refresh loop in `index.js` exists for the cameras created
@@ -74,8 +79,9 @@ docs/{en,fr,de,es}.md       user documentation, re-hosted by the store
   republishes everything of the new camera.
 - **Battery cameras.** Every capture wakes the radio: never add a request on a
   timer without going through `BatteryGuard` and the sleep states of the hub.
-- **The container rootfs is read-only.** Write only under `/data` (nothing is
-  written today); captures go through pipes, never temporary files.
+- **The container rootfs is read-only.** Write only under `/data` (today:
+  `detections.json`, the detection times of the widgets); captures go through
+  pipes, never temporary files.
 - **Four languages.** Every user-facing text (manifest, action results,
   `docs/*.md`, README) exists in English, French, German and Spanish, with the
   vocabulary of the Gladys interface. `test/i18n.test.js` checks it. Feature

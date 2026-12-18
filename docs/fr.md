@@ -109,6 +109,15 @@ Quand **Reolink : détection** se déclenche, l'image de la caméra est déjà c
 
 Une caméra endormie derrière un Home Hub n'est pas hors ligne : son hub dit qu'elle est là, sans la réveiller. Une caméra qui ne répondait déjà plus au démarrage de l'intégration ne déclenche rien, pour ne pas la signaler de nouveau à chaque redémarrage ou mise à jour. Une caméra qui envoie ses détections en ONVIF compte comme présente tant que son flux fonctionne : sa panne n'est vue qu'une fois le flux en échec et la vérification régulière revenue, ce qui peut prendre plus d'une minute.
 
+### Widgets du tableau de bord
+
+Deux widgets s'ajoutent au tableau de bord :
+
+- **Caméra Reolink** montre une caméra : sa dernière image, sa batterie, l'heure de ses dernières détections (« en cours » pendant une détection) et ses boutons. **Nouvelle image** prend une image tout de suite ; **Allumer le projecteur** ou **Éteindre le projecteur** suit l'état réel du projecteur ; **Sirène** demande une confirmation avant de la faire sonner, puis devient **Arrêter la sirène** ; **Préréglage** envoie une caméra motorisée vers une de ses positions enregistrées. Chaque bouton n'apparaît que si la caméra a la fonction.
+- **Caméras Reolink** liste les caméras choisies, ou toutes si le champ **Caméras** reste vide (8 au plus) : une vignette, la dernière détection avec son heure, et un badge avec le niveau de batterie (orange sous le seuil de pause, rouge sous celui où plus aucune image n'est prise) ou **Hors ligne**. **Rafraîchir les images** capture tout de suite une image de chacune.
+
+Afficher un widget ne réveille jamais une caméra : il montre la dernière image que Gladys a reçue. Seuls les boutons envoient une commande ; une image demandée par un bouton respecte la protection de la batterie, comme le bouton de la configuration. Les heures des détections sont enregistrées dans l'intégration et survivent à un redémarrage ou à une mise à jour.
+
 ### Caméras motorisées (PTZ)
 
 - **Déplacement** affiche des flèches sur le tableau de bord. Chaque appui déplace la caméra d'un petit pas, qui s'arrête de lui-même — une scène qui envoie un mouvement ne laisse jamais la caméra tourner. Une caméra dotée seulement d'un zoom n'a que les boutons de zoom.

@@ -330,3 +330,93 @@ export function refreshResult(published, failures) {
     es: `${published} imagen(es) actualizada(s). Error: ${failed}.`,
   };
 }
+
+/**
+ * The texts of the dashboard widgets. The core asks for a widget content in
+ * the user's language, so each widget picks its texts here; values (camera
+ * and preset names) are never translated.
+ */
+export const WIDGET_TEXTS = {
+  kinds: {
+    motion: { en: 'Motion', fr: 'Mouvement' },
+    people: { en: 'Person', fr: 'Personne' },
+    vehicle: { en: 'Vehicle', fr: 'Véhicule' },
+    animal: { en: 'Animal', fr: 'Animal' },
+    doorbell: { en: 'Doorbell', fr: 'Sonnette' },
+  },
+  now: { en: 'now', fr: 'en cours' },
+  never: { en: 'none', fr: 'aucune' },
+  noDetection: { en: 'No detection', fr: 'Aucune détection' },
+  offline: { en: 'Offline', fr: 'Hors ligne' },
+  noImage: { en: 'No image yet', fr: "Pas encore d'image" },
+  imageAlt: { en: 'Last image of', fr: 'Dernière image de' },
+  battery: { en: 'Battery', fr: 'Batterie' },
+  newImage: { en: 'New image', fr: 'Nouvelle image' },
+  spotlightOn: { en: 'Turn the spotlight on', fr: 'Allumer le projecteur' },
+  spotlightOff: { en: 'Turn the spotlight off', fr: 'Éteindre le projecteur' },
+  siren: { en: 'Siren', fr: 'Sirène' },
+  sirenStop: { en: 'Stop the siren', fr: 'Arrêter la sirène' },
+  preset: { en: 'Preset', fr: 'Préréglage' },
+  refreshImages: { en: 'Refresh the images', fr: 'Rafraîchir les images' },
+  cameraGone: {
+    en: 'This camera is no longer in Gladys: choose another one in the widget settings.',
+    fr: "Cette caméra n'est plus dans Gladys : choisissez-en une autre dans les réglages du widget.",
+  },
+  noCamera: {
+    en: 'No Reolink camera in Gladys yet.',
+    fr: 'Aucune caméra Reolink dans Gladys pour le moment.',
+  },
+  presetNeeded: { en: 'Choose a preset.', fr: 'Choisissez un préréglage.' },
+};
+
+/**
+ * The toast shown after a widget button, in the four languages.
+ * @param {'imageTaken'|'sirenOn'|'presetMoving'} what - What was done.
+ * @param {string} name - The camera name.
+ * @param {string} [preset] - The preset name, for `presetMoving`.
+ * @returns {object} The multi-language message.
+ * @example
+ * widgetDone('imageTaken', 'Garage');
+ */
+export function widgetDone(what, name, preset = '') {
+  switch (what) {
+    case 'sirenOn':
+      return { en: `Siren of ${name} on.`, fr: `Sirène de ${name} déclenchée.` };
+    case 'presetMoving':
+      return { en: `${name} moves to "${preset}".`, fr: `${name} part vers « ${preset} ».` };
+    default:
+      return { en: `New image of ${name}.`, fr: `Nouvelle image de ${name}.` };
+  }
+}
+
+/**
+ * Why a widget button failed, as a plain sentence in the four languages.
+ *
+ * The capture and the commands fail with codes (`REOLINK_BATTERY_TOO_LOW:5%`):
+ * the ones a user can act on get a sentence, the others are shown as they are.
+ * @param {string} name - The camera name.
+ * @param {Error} error - The failure.
+ * @returns {object} The multi-language message.
+ * @example
+ * widgetFailure('Garage', new Error('REOLINK_BATTERY_TOO_LOW:5%'));
+ */
+export function widgetFailure(name, error) {
+  const reason = String(error?.message || error);
+  const battery = /^REOLINK_BATTERY_TOO_LOW:(\d+)%/.exec(reason);
+  if (battery) {
+    return {
+      en: `The battery of ${name} is too low (${battery[1]}%): no image is taken, to spare it.`,
+      fr: `La batterie de ${name} est trop faible (${battery[1]} %) : aucune image n'est prise, pour la préserver.`,
+    };
+  }
+  if (reason.startsWith('REOLINK_CAMERA_ADDRESS_UNKNOWN')) {
+    return {
+      en: `The address of ${name} is unknown: search for the cameras again.`,
+      fr: `L'adresse de ${name} est inconnue : relancez la recherche des caméras.`,
+    };
+  }
+  return {
+    en: `${name} did not answer (${reason}).`,
+    fr: `${name} n'a pas répondu (${reason}).`,
+  };
+}

@@ -784,3 +784,50 @@ test('a deleted camera is forgotten: created again, it starts afresh', () => {
   watcher.forgetDevice(garden.external_id);
   assert.equal(reachability.cameras.size, 0);
 });
+
+test('a detection is timed when it starts, and the widgets told at each change', async () => {
+  const device = fakeDevice({ capabilities: 'doorbell' });
+  const gladys = fakeGladys({ devices: [device] });
+  const idle = fakeApi({
+    GetMdState: { state: 0 },
+    GetAlarm: { visitor: { support: 1, alarm_state: 0 } },
+  });
+  const sessions = fakeSessions({ api: idle, camera: { name: device.name, channel: 0 } });
+  const recorded = [];
+  let changes = 0;
+  const watcher = new EventWatcher({
+    gladys,
+    sessions,
+    detectionLog: { record: (externalId, kind) => recorded.push([externalId, kind]) },
+    onDetectionChange: () => {
+      changes += 1;
+    },
+  });
+  watcher.config = { capture_timeout: 10 };
+  const motionId = `${device.external_id}:motion`;
+
+  await watcher.checkDevice(device); // baseline: nothing started
+  assert.deepEqual(recorded, []);
+  assert.equal(watcher.isDetecting(motionId), false);
+
+  const ringing = fakeApi({
+    GetMdState: { state: 1 },
+    GetAlarm: { visitor: { support: 1, alarm_state: 1 } },
+  });
+  sessions.swap({ api: ringing, camera: { name: device.name, channel: 0 } });
+  await watcher.checkDevice(device);
+  // The doorbell press too: the widgets show its last time.
+  assert.deepEqual(recorded, [
+    [device.external_id, 'motion'],
+    [device.external_id, 'doorbell'],
+  ]);
+  assert.equal(watcher.isDetecting(motionId), true);
+  assert.equal(changes, 2);
+
+  sessions.swap({ api: idle, camera: { name: device.name, channel: 0 } });
+  await watcher.checkDevice(device);
+  assert.equal(watcher.isDetecting(motionId), false);
+  assert.equal(changes, 4, 'the two ends as well');
+  assert.equal(recorded.length, 2, 'an end is not a detection');
+  watcher.stop();
+});

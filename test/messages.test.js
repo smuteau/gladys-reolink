@@ -12,6 +12,9 @@ import {
   joinMessages,
   presetList,
   refreshResult,
+  WIDGET_TEXTS,
+  widgetDone,
+  widgetFailure,
 } from '../src/messages.js';
 
 const LANGUAGES = ['en', 'fr', 'de', 'es'];
@@ -89,4 +92,31 @@ test('the password messages name the cameras concerned', () => {
       assert.match(message[language], /192\.168\.1\.42/);
     }
   }
+});
+
+test('the widget texts exist in the four languages of Gladys', () => {
+  for (const [name, text] of Object.entries(WIDGET_TEXTS)) {
+    if (name === 'kinds') {
+      for (const [kind, label] of Object.entries(text)) {
+        assertTranslated(`kinds.${kind}`, label);
+      }
+    } else {
+      assertTranslated(name, text);
+    }
+  }
+  for (const what of ['imageTaken', 'sirenOn', 'presetMoving']) {
+    assertTranslated(what, widgetDone(what, 'Gate', 'Door'));
+  }
+  assertTranslated('battery', widgetFailure('Gate', new Error('REOLINK_BATTERY_TOO_LOW:5%')));
+  assertTranslated('address', widgetFailure('Gate', new Error('REOLINK_CAMERA_ADDRESS_UNKNOWN')));
+  assertTranslated('other', widgetFailure('Gate', new Error('REOLINK_TIMEOUT')));
+});
+
+test('a capture refused for the battery reads as a sentence, not a code', () => {
+  const message = widgetFailure('Gate', new Error('REOLINK_BATTERY_TOO_LOW:5%'));
+  assert.equal(
+    message.fr,
+    "La batterie de Gate est trop faible (5 %) : aucune image n'est prise, pour la préserver.",
+  );
+  assert.doesNotMatch(message.en, /REOLINK_/);
 });

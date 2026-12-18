@@ -84,6 +84,17 @@ export const DETECTION_SCENE_TRIGGER = 'detection';
 export const DETECTION_SCENE_TYPES = DETECTIONS.map((entry) => entry.sceneType).filter(Boolean);
 
 /**
+ * The detections a camera can report, for the dashboard widgets: the kind
+ * recorded in the detection log, its feature suffix and the capability it
+ * needs (none for motion).
+ */
+export const DETECTION_KINDS = DETECTIONS.map(({ key, suffix, capability }) => ({
+  key,
+  suffix,
+  capability,
+}));
+
+/**
  * Tell whether a device may take its detections from ONVIF.
  * @param {object} device - The Gladys device.
  * @param {object|null} config - The normalized configuration.
@@ -152,6 +163,10 @@ export class EventWatcher {
    * @param {(options: object) => object} [options.createOnvifClient] - Builds
    * the ONVIF client of one camera; replaced in the tests.
    * @param {object} [options.reachability] - Told which cameras answer.
+   * @param {object} [options.detectionLog] - Told when each detection starts,
+   * for the dashboard widgets.
+   * @param {() => void} [options.onDetectionChange] - Called when a detection
+   * starts or ends, so the dashboard widgets refresh.
    */
   constructor({
     gladys,
@@ -160,9 +175,13 @@ export class EventWatcher {
     sessions,
     createOnvifClient = (options) => new ReolinkOnvif(options),
     reachability = null,
+    detectionLog = null,
+    onDetectionChange = null,
   }) {
     this.createOnvifClient = createOnvifClient;
     this.reachability = reachability;
+    this.detectionLog = detectionLog;
+    this.onDetectionChange = onDetectionChange;
     /**
      * The cameras their hub reports as gone (unpaired, out of range), by
      * device external id: not queried until the hub sees them again.
@@ -355,6 +374,17 @@ export class EventWatcher {
     [...this.goneBehindHub]
       .filter((externalId) => !present.has(externalId))
       .forEach((externalId) => this.goneBehindHub.delete(externalId));
+  }
+
+  /**
+   * Tell whether a detection is firing now, as last published.
+   * @param {string} featureId - The feature external id of the detection.
+   * @returns {boolean} True while it is reported as detecting.
+   * @example
+   * watcher.isDetecting(ids.feature(FEATURE_SUFFIXES.MOTION));
+   */
+  isDetecting(featureId) {
+    return this.published.get(featureId) === 1;
   }
 
   /**
@@ -731,10 +761,19 @@ export class EventWatcher {
       .catch((e) => logger.debug(`Publishing the ${kind} state failed: ${e.message}`));
 
     if (!detected) {
+      // Only a detection that ends: the baseline 0 of the first round changes
+      // nothing a widget shows.
+      if (previous === 1) {
+        this.onDetectionChange?.();
+      }
       return;
     }
 
     logger.info(`${kind} detected on "${device.name}"`);
+    // Recorded before the capture, which can take seconds on a camera that
+    // wakes up: the time shown is when the detection started.
+    this.detectionLog?.record(device.external_id, kind);
+    this.onDetectionChange?.();
     if (resets) {
       this.scheduleReset(featureId, resetMs);
     }
@@ -783,6 +822,7 @@ export class EventWatcher {
       await this.gladys
         .publishState(featureId, 0)
         .catch((e) => logger.debug(`Resetting the detection failed: ${e.message}`));
+      this.onDetectionChange?.();
     }, delayMs);
     this.resets.set(featureId, timer);
   }

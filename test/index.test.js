@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import * as sdk from '@gladysassistant/integration-sdk';
+import { validateWidgetContent } from '@gladysassistant/integration-sdk';
 import { createFakeGladys } from '@gladysassistant/integration-sdk/testing';
 
 import { buildDevice } from '../src/devices.js';
@@ -79,7 +80,7 @@ mock.module('../src/reolink/sweep.js', {
   },
 });
 mock.module('../src/reolink/snapshot.js', {
-  namedExports: { captureImage: async () => IMAGE },
+  namedExports: { captureImage: async () => IMAGE, reencode: async (jpeg) => jpeg },
 });
 
 await import('../index.js');
@@ -174,6 +175,74 @@ test('a camera whose presets cannot be read turns the preset list red', async ()
   } finally {
     api.send = send;
   }
+});
+
+// --- Dashboard widgets ---------------------------------------------------------
+
+test('the camera widget shows the last image Gladys has, without capturing', async () => {
+  // Gladys hands over the last image of each camera with the devices.
+  const stored = gladys.fake.devices.find((entry) => entry.external_id === device.external_id);
+  stored.features.find((feature) => feature.category === 'camera').last_value_string = IMAGE;
+  const before = api.batches.length;
+  const ack = await gladys.fake.widgetGet('camera', {
+    settings: { camera: device.external_id },
+    language: 'fr',
+  });
+  assert.equal(ack.success, true, ack.error);
+  assert.deepEqual(validateWidgetContent(ack.data.content), []);
+  // Showing a dashboard never sends a request to a camera.
+  assert.equal(api.batches.length, before);
+
+  const image = ack.data.content.components.find((component) => component.type === 'image');
+  const served = await gladys.fake.widgetGetImage(image.key);
+  assert.equal(served.success, true, served.error);
+  assert.equal(served.data.image, IMAGE.split(',')[1]);
+});
+
+test('the "New image" button captures and publishes the camera image', async () => {
+  const before = gladys.fake.cameraImages.length;
+  const ack = await gladys.fake.widgetAction('camera', 'take_image', undefined, {
+    settings: { camera: device.external_id },
+  });
+  assert.equal(ack.success, true, ack.error);
+  assert.equal(ack.data.message.fr, 'Nouvelle image de Driveway.');
+  assert.equal(gladys.fake.cameraImages.length, before + 1);
+});
+
+test('a widget button that fails says why in the language of the dashboard', async () => {
+  // Shown once by the "fr" dashboard above: the failure comes in French.
+  const siren = await gladys.fake.widgetAction('camera', 'siren', undefined, {
+    settings: { camera: device.external_id },
+  });
+  assert.equal(siren.success, false);
+  assert.match(String(siren.error), /^Driveway n'a pas répondu/);
+
+  // An older core sends the preset button without its form.
+  const preset = await gladys.fake.widgetAction('camera', 'preset', undefined, {
+    settings: { camera: device.external_id },
+  });
+  assert.equal(preset.success, false);
+  assert.equal(String(preset.error), 'Choisissez un préréglage.');
+});
+
+test('the overview lists every camera when none is chosen', async () => {
+  const ack = await gladys.fake.widgetGet('overview', {
+    settings: { cameras: [] },
+    language: 'en',
+  });
+  assert.equal(ack.success, true, ack.error);
+  assert.deepEqual(validateWidgetContent(ack.data.content), []);
+  const [list] = ack.data.content.components;
+  assert.deepEqual(
+    list.items.map((item) => item.title),
+    ['Driveway'],
+  );
+});
+
+test('a camera widget set to a camera no longer in Gladys says so', async () => {
+  const ack = await gladys.fake.widgetGet('camera', { settings: { camera: 'reolink:gone' } });
+  assert.equal(ack.success, true, ack.error);
+  assert.match(ack.data.content.components[0].text, /no longer in Gladys/);
 });
 
 test('with no camera created, refreshing the images and listing the presets fail in red', async () => {

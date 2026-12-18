@@ -677,5 +677,60 @@
         }
       ]
     }
+  ],
+  "widgets": [
+    {
+      "key": "camera",
+      "label": {
+        "en": "Reolink camera",
+        "fr": "Caméra Reolink"
+      },
+      "description": {
+        "en": "The image of one camera, its battery, its last detections and its buttons.",
+        "fr": "L'image d'une caméra, sa batterie, ses dernières détections et ses boutons."
+      },
+      "icon": "video",
+      "settings": [
+        {
+          "key": "camera",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Camera",
+            "fr": "Caméra"
+          },
+          "required": true
+        }
+      ],
+      "action_timeout_seconds": 60
+    },
+    {
+      "key": "overview",
+      "label": {
+        "en": "Reolink cameras",
+        "fr": "Caméras Reolink"
+      },
+      "description": {
+        "en": "Your cameras in a list: image, last detection, battery or offline.",
+        "fr": "Vos caméras en liste : image, dernière détection, batterie ou hors ligne."
+      },
+      "icon": "grid",
+      "settings": [
+        {
+          "key": "cameras",
+          "type": "multi_select",
+          "source": "devices",
+          "label": {
+            "en": "Cameras",
+            "fr": "Caméras"
+          },
+          "description": {
+            "en": "Empty: every camera.",
+            "fr": "Vide : toutes les caméras."
+          }
+        }
+      ],
+      "action_timeout_seconds": 120
+    }
   ]
 }

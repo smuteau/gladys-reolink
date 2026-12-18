@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DETECTION_SCENE_TYPES } from '../src/reolink/events.js';
+import { WIDGETS } from '../src/widgets.js';
 
 const manifest = JSON.parse(
   readFileSync(new URL('../gladys-assistant-integration.json', import.meta.url)),
@@ -273,4 +274,39 @@ test('the "detection" trigger offers exactly the types the code fires', () => {
   const trigger = manifest.scene_triggers.find((entry) => entry.key === 'detection');
   const offered = trigger.fields.find((field) => field.key === 'type').options;
   assert.deepEqual(offered.map((option) => option.value).sort(), [...DETECTION_SCENE_TYPES].sort());
+});
+
+test('the widgets and their settings are the ones agreed, forever', () => {
+  // A placed widget keeps its settings in the dashboard: a key renamed or
+  // removed breaks it (the core rejects the unknown setting).
+  assert.deepEqual(
+    manifest.widgets.map((widget) => [
+      widget.key,
+      widget.settings.map((setting) => [
+        setting.key,
+        setting.type,
+        setting.source,
+        setting.required,
+      ]),
+    ]),
+    [
+      [WIDGETS.CAMERA, [['camera', 'select', 'devices', true]]],
+      [WIDGETS.OVERVIEW, [['cameras', 'multi_select', 'devices', undefined]]],
+    ],
+  );
+  for (const widget of manifest.widgets) {
+    assert.ok(
+      widget.action_timeout_seconds >= 5 && widget.action_timeout_seconds <= 120,
+      `${widget.key}: action_timeout_seconds must be 5-120`,
+    );
+  }
+});
+
+test('every widget the manifest declares is built and its buttons handled', () => {
+  const source = readFileSync(new URL('../index.js', import.meta.url), 'utf-8');
+  for (const name of Object.keys(WIDGETS)) {
+    assert.match(source, new RegExp(`onWidgetGet\\(WIDGETS\\.${name},`), `${name}: no content`);
+    assert.match(source, new RegExp(`onWidgetAction\\(WIDGETS\\.${name},`), `${name}: no buttons`);
+  }
+  assert.match(source, /onWidgetGetImage\(/);
 });

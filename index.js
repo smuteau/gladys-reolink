@@ -117,6 +117,12 @@ const widgetImages = new WidgetImages({
   shrink: (jpeg) => reencode(jpeg, 160, 5, 10000),
 });
 
+/**
+ * The cameras whose siren this run turned on and not yet off, by external id:
+ * the widget offers to stop them whatever Gladys last recorded.
+ */
+const sirensSounding = new Set();
+
 /** Asks the core to refresh the widgets after a new image or detection. */
 const widgetNudger = new WidgetNudger({ gladys, keys: Object.values(WIDGETS) });
 
@@ -569,6 +575,11 @@ gladys.onSetValue(async (device, feature, value) => {
       }
       case FEATURE_SUFFIXES.SIREN:
         await setSiren(client.api, on, { channel: client.camera.channel });
+        if (on) {
+          sirensSounding.add(device.external_id);
+        } else {
+          sirensSounding.delete(device.external_id);
+        }
         break;
       case FEATURE_SUFFIXES.IR_LIGHTS:
         await setIrLights(client.api, on, { channel: client.camera.channel });
@@ -596,6 +607,7 @@ gladys.onSetValue(async (device, feature, value) => {
     }
     logger.info(`"${device.name}": ${suffix} set to ${value}`);
     // The widget buttons of the spotlight and the siren read the new state.
+    devicesRead = null;
     widgetNudger.nudge();
   } catch (e) {
     // A command that failed may have failed on the session; the next one gets a
@@ -963,6 +975,7 @@ function viewOf(device) {
     watcher,
     reachability,
     batteryGuard,
+    sirens: sirensSounding,
   });
 }
 
@@ -1029,8 +1042,29 @@ gladys.onWidgetAction(WIDGETS.CAMERA, async (actionKey, params, { settings, valu
   } catch (e) {
     logger.warn(`The widget button "${actionKey}" of "${device.name}" failed: ${e.message}`);
     throw new Error(pick(widgetFailure(device.name, e), widgetLanguage), { cause: e });
+  } finally {
+    // The core asks for the content again right after a button: it must not
+    // get the devices read before the button changed them.
+    devicesRead = null;
   }
 });
+
+/**
+ * Record the siren state in Gladys, which keeps what was commanded (the siren
+ * has no readable state): the dashboard switch then matches the widget.
+ * @param {object} device - The camera.
+ * @param {number} value - 1 sounding, 0 stopped.
+ * @returns {Promise<void>} Resolves once published.
+ * @example
+ * await publishSirenState(device, 1);
+ */
+async function publishSirenState(device, value) {
+  const siren = viewOf(device)?.siren;
+  if (siren) {
+    await gladys.publishState(siren.featureId, value).catch(() => {});
+  }
+  widgetNudger.nudge();
+}
 
 /**
  * Run a button of the one-camera widget.
@@ -1056,14 +1090,15 @@ async function runCameraAction(actionKey, device, presetId) {
     switch (actionKey) {
       case WIDGET_ACTIONS.SIREN: {
         await setSiren(client.api, true, { channel: client.camera.channel });
-        // Gladys keeps what it commanded for the siren (it has no readable
-        // state): the dashboard switch and the widget then show it sounding.
-        const siren = viewOf(device)?.siren;
-        if (siren) {
-          await gladys.publishState(siren.featureId, 1).catch(() => {});
-        }
-        widgetNudger.nudge();
+        sirensSounding.add(device.external_id);
+        await publishSirenState(device, 1);
         return widgetDone('sirenOn', device.name);
+      }
+      case WIDGET_ACTIONS.SIREN_STOP: {
+        await setSiren(client.api, false, { channel: client.camera.channel });
+        sirensSounding.delete(device.external_id);
+        await publishSirenState(device, 0);
+        return widgetDone('sirenOff', device.name);
       }
       case WIDGET_ACTIONS.PRESET: {
         await goToPreset(client.api, presetId, { channel: client.camera.channel });

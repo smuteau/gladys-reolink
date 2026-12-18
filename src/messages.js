@@ -371,7 +371,7 @@ export const WIDGET_TEXTS = {
 
 /**
  * The toast shown after a widget button, in the four languages.
- * @param {'imageTaken'|'sirenOn'|'presetMoving'} what - What was done.
+ * @param {'imageTaken'|'sirenOn'|'sirenOff'|'presetMoving'} what - What was done.
  * @param {string} name - The camera name.
  * @param {string} [preset] - The preset name, for `presetMoving`.
  * @returns {object} The multi-language message.
@@ -382,6 +382,8 @@ export function widgetDone(what, name, preset = '') {
   switch (what) {
     case 'sirenOn':
       return { en: `Siren of ${name} on.`, fr: `Sirène de ${name} déclenchée.` };
+    case 'sirenOff':
+      return { en: `Siren of ${name} off.`, fr: `Sirène de ${name} arrêtée.` };
     case 'presetMoving':
       return { en: `${name} moves to "${preset}".`, fr: `${name} part vers « ${preset} ».` };
     default:

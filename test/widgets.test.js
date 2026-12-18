@@ -109,6 +109,14 @@ test('the camera widget: image, detections and the four buttons of a PTZ camera'
   assert.deepEqual(byType(content, 'value'), []);
 });
 
+test('a siren this run turned on offers to stop it, even before Gladys has the value', () => {
+  const device = deviceWith(SAMPLE_CAMERAS.wiredPtz, { siren: { last_value: 0 } });
+  const view = cameraView(device, { ...sources(), sirens: new Set([device.external_id]) });
+  const content = buildCameraContent(view, 'fr', NOW);
+  const stop = byType(content, 'button').find((button) => button.label === 'Arrêter la sirène');
+  assert.deepEqual(stop.action, { key: WIDGET_ACTIONS.SIREN_STOP });
+});
+
 test('a lit spotlight and a sounding siren offer to stop them, without confirmation', () => {
   const device = deviceWith(SAMPLE_CAMERAS.wiredPtz, {
     floodlight: { last_value: 1 },
@@ -121,11 +129,11 @@ test('a lit spotlight and a sounding siren offer to stop them, without confirmat
     [
       ['New image', undefined],
       ['Turn the spotlight off', 0],
-      ['Stop the siren', 0],
+      ['Stop the siren', undefined],
       ['Preset', undefined],
     ],
   );
-  assert.equal(buttons[2].device_feature, `${device.external_id}:siren`);
+  assert.deepEqual(buttons[2].action, { key: WIDGET_ACTIONS.SIREN_STOP });
   assert.deepEqual(validateWidgetContent(content), []);
 });
 

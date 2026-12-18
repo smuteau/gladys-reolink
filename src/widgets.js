@@ -25,6 +25,7 @@ export const WIDGETS = { CAMERA: 'camera', OVERVIEW: 'overview' };
 export const WIDGET_ACTIONS = {
   TAKE_IMAGE: 'take_image',
   SIREN: 'siren',
+  SIREN_STOP: 'siren_stop',
   PRESET: 'preset',
   REFRESH_IMAGES: 'refresh_images',
 };
@@ -115,7 +116,7 @@ export function isCamera(device) {
  */
 export function cameraView(
   device,
-  { gladys, images, detectionLog, watcher, reachability, batteryGuard },
+  { gladys, images, detectionLog, watcher, reachability, batteryGuard, sirens = new Set() },
 ) {
   const platformId = parsePlatformId(device.external_id);
   if (!platformId) {
@@ -150,7 +151,14 @@ export function cameraView(
     floodlight: floodlight
       ? { featureId: floodlight.external_id, on: Number(floodlight.last_value) === 1 }
       : null,
-    siren: siren ? { featureId: siren.external_id, on: Number(siren.last_value) === 1 } : null,
+    // Sounding as Gladys last recorded it, or as this run last commanded it:
+    // the stop button must show even before Gladys has the new value.
+    siren: siren
+      ? {
+          featureId: siren.external_id,
+          on: Number(siren.last_value) === 1 || sirens.has(device.external_id),
+        }
+      : null,
     presets: [...(preset?.supported_options || [])]
       .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
       .map((option) => ({ id: Number(option.value), name: String(option.label) })),
@@ -236,8 +244,7 @@ export function buildCameraContent(view, language, now = Date.now()) {
             label: t(WIDGET_TEXTS.sirenStop),
             icon: 'bell-off',
             style: 'secondary',
-            device_feature: view.siren.featureId,
-            value: 0,
+            action: { key: WIDGET_ACTIONS.SIREN_STOP },
           }
         : {
             type: 'button',

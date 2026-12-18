@@ -56,23 +56,41 @@ export function pick(text, language) {
 }
 
 /**
- * When something happened, as short as possible: the time for today, the date
- * before. In the container's time zone, which the core sets to the one of
- * Gladys.
+ * When something happened: the time alone today, the date and the time
+ * before (a time alone, seen days later, would not say which day). In the
+ * container's time zone, which the core sets to the one of Gladys.
  * @param {number} at - The time, in ms.
  * @param {string} language - The user's language.
  * @param {number} [now] - The current time, in ms.
- * @returns {string} `14:02`, or `17 déc.`.
+ * @returns {string} `14:02`, or `17/12/26 14:02`.
  * @example
  * formatWhen(Date.now(), 'fr'); // '14:02'
  */
 export function formatWhen(at, language, now = Date.now()) {
   const date = new Date(at);
+  const time = { hour: '2-digit', minute: '2-digit' };
   if (date.toDateString() === new Date(now).toDateString()) {
-    return date.toLocaleTimeString(language, { hour: '2-digit', minute: '2-digit' });
+    return date.toLocaleTimeString(language, time);
   }
-  return date.toLocaleDateString(language, { day: 'numeric', month: 'short' });
+  return date.toLocaleString(language, {
+    day: '2-digit',
+    month: '2-digit',
+    year: '2-digit',
+    ...time,
+  });
 }
+
+/**
+ * The badge colour of each detection type in the overview, so that a person
+ * or a vehicle stands out from a mere motion.
+ */
+const KIND_COLORS = {
+  motion: WIDGET_COLORS.NEUTRAL,
+  people: WIDGET_COLORS.WARNING,
+  vehicle: WIDGET_COLORS.PRIMARY,
+  animal: WIDGET_COLORS.SUCCESS,
+  doorbell: WIDGET_COLORS.INFO,
+};
 
 /**
  * A battery level, written the way the language writes a percentage.
@@ -321,13 +339,9 @@ export function buildOverviewContent(views, language, thresholds, now = Date.now
     };
   }
   const items = views.slice(0, OVERVIEW_MAX_CAMERAS).map((view) => {
-    const item = { title: view.name, subtitle: lastDetection(view, language, now) };
+    const item = { title: view.name, ...overviewRow(view, language, thresholds, now) };
     if (view.images) {
       item.image = view.images.thumb;
-    }
-    const badge = cameraBadge(view, language, thresholds);
-    if (badge) {
-      item.badge = badge;
     }
     return item;
   });
@@ -347,49 +361,51 @@ export function buildOverviewContent(views, language, thresholds, now = Date.now
 }
 
 /**
- * The latest detection of a camera, as the subtitle of its row.
- * @param {object} view - What `cameraView` returned.
- * @param {string} language - The user's language.
- * @param {number} now - The current time, in ms.
- * @returns {string} `Personne · 14:02`, or "No detection".
- * @example
- * lastDetection(view, 'fr');
- */
-function lastDetection(view, language, now) {
-  const active = view.detections.find((detection) => detection.active);
-  const latest =
-    active || view.detections.filter((detection) => detection.at).sort((a, b) => b.at - a.at)[0];
-  if (!latest) {
-    return pick(WIDGET_TEXTS.noDetection, language);
-  }
-  return `${pick(WIDGET_TEXTS.kinds[latest.key], language)} · ${detectionValue(latest, language, now)}`;
-}
-
-/**
- * The badge of a camera row: "Offline", else its battery level.
+ * The subtitle and the badge of a camera row.
+ *
+ * The one badge goes to what matters most: "Offline", else a battery below the
+ * pause threshold, else the type of the last detection in its colour. The
+ * subtitle then says what the badge leaves out.
  * @param {object} view - What `cameraView` returned.
  * @param {string} language - The user's language.
  * @param {{ pauseRefresh: number, stopAll: number }} thresholds - The battery
  * thresholds.
- * @returns {object|null} The badge, or null for a wired camera that answers.
+ * @param {number} now - The current time, in ms.
+ * @returns {{ subtitle: string, badge?: object }} The row parts.
  * @example
- * cameraBadge(view, 'fr', { pauseRefresh: 50, stopAll: 30 });
+ * overviewRow(view, 'fr', { pauseRefresh: 50, stopAll: 30 }, Date.now());
  */
-function cameraBadge(view, language, thresholds) {
-  if (view.offline) {
-    return { text: pick(WIDGET_TEXTS.offline, language), color: WIDGET_COLORS.DANGER };
-  }
+function overviewRow(view, language, thresholds, now) {
+  const t = (text) => pick(text, language);
+  const active = view.detections.find((detection) => detection.active);
+  const latest =
+    active || view.detections.filter((detection) => detection.at).sort((a, b) => b.at - a.at)[0];
   const level = view.battery?.level;
-  if (!Number.isFinite(level)) {
-    return null;
+  const hasLevel = Number.isFinite(level);
+  const withKind = latest
+    ? `${t(WIDGET_TEXTS.kinds[latest.key])} · ${detectionValue(latest, language, now)}`
+    : t(WIDGET_TEXTS.noDetection);
+
+  if (view.offline) {
+    return {
+      subtitle: withKind,
+      badge: { text: t(WIDGET_TEXTS.offline), color: WIDGET_COLORS.DANGER },
+    };
   }
-  const badge = { text: formatPercent(level, language) };
-  if (level < thresholds.stopAll) {
-    badge.color = WIDGET_COLORS.DANGER;
-  } else if (level < thresholds.pauseRefresh) {
-    badge.color = WIDGET_COLORS.WARNING;
+  if (hasLevel && level < thresholds.pauseRefresh) {
+    const color = level < thresholds.stopAll ? WIDGET_COLORS.DANGER : WIDGET_COLORS.WARNING;
+    return { subtitle: withKind, badge: { text: formatPercent(level, language), color } };
   }
-  return badge;
+  if (latest) {
+    const when = detectionValue(latest, language, now);
+    return {
+      subtitle: hasLevel ? `${when} · ${formatPercent(level, language)}` : when,
+      badge: { text: t(WIDGET_TEXTS.kinds[latest.key]), color: KIND_COLORS[latest.key] },
+    };
+  }
+  return hasLevel
+    ? { subtitle: withKind, badge: { text: formatPercent(level, language) } }
+    : { subtitle: withKind };
 }
 
 /**

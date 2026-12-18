@@ -1,12 +1,13 @@
 // -----------------------------------------------------------------------------
-// The two dashboard widgets: one camera, and an overview of several.
+// The three dashboard widgets: one camera, an overview of several, and the
+// images of the last detections.
 //
 // Their settings are declared in the manifest and are forever (a placed widget
 // keeps them in the dashboard): `camera` for the first, `cameras` for the
-// second. Their content is built here from what Gladys and the integration
+// other two. Their content is built here from what Gladys and the integration
 // already know — the last image, the battery, the actuators, the detection
-// times — so showing a dashboard never sends a request to a camera. Only the
-// buttons do.
+// times and images — so showing a dashboard never sends a request to a
+// camera. Only the buttons of the first two do.
 //
 // The core renders the content (theme, dark mode, phone layout) from a fixed
 // vocabulary; see the "Dashboard widgets" section of the SDK README.
@@ -16,10 +17,10 @@ import { WIDGET_COLORS } from '@gladysassistant/integration-sdk';
 import { cameraIds, parsePlatformId } from './devices.js';
 import { FEATURE_SUFFIXES } from './reolink/constants.js';
 import { DETECTION_KINDS } from './reolink/events.js';
-import { WIDGET_TEXTS } from './messages.js';
+import { WIDGET_TEXTS, widgetPosition } from './messages.js';
 
 /** The widget keys, as declared in the manifest. Forever. */
-export const WIDGETS = { CAMERA: 'camera', OVERVIEW: 'overview' };
+export const WIDGETS = { CAMERA: 'camera', OVERVIEW: 'overview', DETECTIONS: 'detections' };
 
 /** The keys of the widget buttons. */
 export const WIDGET_ACTIONS = {
@@ -28,7 +29,14 @@ export const WIDGET_ACTIONS = {
   SIREN_STOP: 'siren_stop',
   PRESET: 'preset',
   REFRESH_IMAGES: 'refresh_images',
+  OLDER: 'older',
+  NEWER: 'newer',
+  FILTER_CAMERA: 'filter_camera',
+  FILTER_TYPE: 'filter_type',
 };
+
+/** The filter value that keeps every camera, or every type. */
+export const ALL = 'all';
 
 /**
  * How long the core keeps a content before asking again. The widgets are also
@@ -42,6 +50,18 @@ export const OVERVIEW_MAX_CAMERAS = 8;
 
 /** The core takes one refresh request per widget every 10 seconds. */
 export const WIDGET_NUDGE_INTERVAL_MS = 10 * 1000;
+
+/**
+ * Cut a text to the length the core accepts for its place.
+ * @param {string} text - The text.
+ * @param {number} max - The most characters.
+ * @returns {string} The text, ending with "…" when cut.
+ * @example
+ * clip('Front door camera', 10); // 'Front doo…'
+ */
+function clip(text, max) {
+  return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
+}
 
 /**
  * A text in the user's language, English when it has none.
@@ -392,6 +412,241 @@ function overviewRow(view, language, now) {
     row.badge = { text: t(WIDGET_TEXTS.kinds[latest.key]), color: KIND_COLORS[latest.key] };
   }
   return row;
+}
+
+/**
+ * The identity of a saved detection, to keep showing it while new ones come.
+ * @param {{ camera: string, kind: string, at: number }} entry - The detection.
+ * @returns {string} The id.
+ * @example
+ * detectionId({ camera: 'reolink:UID', kind: 'people', at: 1 }); // 'reolink:UID|people|1'
+ */
+export function detectionId(entry) {
+  return `${entry.camera}|${entry.kind}|${entry.at}`;
+}
+
+/**
+ * Where each detections widget stands: its filter and the detection shown.
+ *
+ * Kept by the integration for each widget settings (the core sends no widget
+ * id), in memory: after a restart, every camera and type, the newest one.
+ * @example
+ * const browser = new DetectionsBrowser();
+ * browser.stateOf({ cameras: [] }); // { camera: 'all', kind: 'all', shown: null }
+ */
+export class DetectionsBrowser {
+  constructor() {
+    /** @type {Map<string, { camera: string, kind: string, shown: string|null }>} */
+    this.states = new Map();
+  }
+
+  /**
+   * The state of the widgets with these settings.
+   * @param {object} settings - The widget settings.
+   * @returns {{ camera: string, kind: string, shown: string|null }} Its state;
+   * `shown` null follows the newest detection.
+   * @example
+   * browser.stateOf(settings);
+   */
+  stateOf(settings) {
+    const cameras = Array.isArray(settings?.cameras) ? [...settings.cameras].sort() : [];
+    const key = JSON.stringify(cameras);
+    let state = this.states.get(key);
+    if (!state) {
+      state = { camera: ALL, kind: ALL, shown: null };
+      this.states.set(key, state);
+    }
+    return state;
+  }
+}
+
+/**
+ * The detections a widget shows, newest first, with its filter made valid: a
+ * camera no longer shown, or a type none of them has, falls back to all.
+ * @param {object[]} entries - The saved detections, newest first.
+ * @param {{ camera: string, kind: string }} state - The widget state.
+ * @param {{ id: string }[]} cameras - The cameras of the widget.
+ * @param {string[]} kinds - The detection types these cameras have.
+ * @returns {{ camera: string, kind: string, list: object[] }} The filter and
+ * the matching detections.
+ * @example
+ * matchingDetections(images.list(), state, cameras, ['motion', 'people']);
+ */
+export function matchingDetections(entries, state, cameras, kinds) {
+  const shown = new Set(cameras.map((camera) => camera.id));
+  const camera = shown.has(state.camera) ? state.camera : ALL;
+  const kind = kinds.includes(state.kind) ? state.kind : ALL;
+  const list = entries.filter(
+    (entry) =>
+      shown.has(entry.camera) &&
+      (camera === ALL || entry.camera === camera) &&
+      (kind === ALL || entry.kind === kind),
+  );
+  return { camera, kind, list };
+}
+
+/**
+ * The position of the detection shown in the matching ones.
+ * @param {object[]} list - The matching detections, newest first.
+ * @param {{ shown: string|null }} state - The widget state.
+ * @returns {number} Its index; the newest (0) when it is gone.
+ * @example
+ * shownIndex(list, state);
+ */
+export function shownIndex(list, state) {
+  const index = state.shown ? list.findIndex((entry) => detectionId(entry) === state.shown) : -1;
+  return index === -1 ? 0 : index;
+}
+
+/**
+ * Move to an older (+1) or a newer (-1) detection.
+ * @param {{ shown: string|null }} state - The widget state, changed in place.
+ * @param {object[]} list - The matching detections, newest first.
+ * @param {number} step - +1 older, -1 newer.
+ * @returns {boolean} False at the end of the list.
+ * @example
+ * browseDetections(state, list, 1);
+ */
+export function browseDetections(state, list, step) {
+  const next = shownIndex(list, state) + step;
+  if (next < 0 || next >= list.length) {
+    return false;
+  }
+  // Back on the newest: follow the ones to come, as before browsing.
+  state.shown = next === 0 ? null : detectionId(list[next]);
+  return true;
+}
+
+/**
+ * The content of the detections widget.
+ * @param {object} params - What it shows.
+ * @param {object[]} params.entries - The saved detections, newest first.
+ * @param {{ camera: string, kind: string, shown: string|null }} params.state - Its state.
+ * @param {{ id: string, name: string }[]} params.cameras - Its cameras, in order.
+ * @param {string[]} params.kinds - The detection types these cameras have.
+ * @param {string} params.language - The user's language.
+ * @param {number} [params.now] - The current time, in ms.
+ * @returns {object} The widget content.
+ * @example
+ * buildDetectionsContent({ entries, state, cameras, kinds, language: 'fr' });
+ */
+export function buildDetectionsContent({
+  entries,
+  state,
+  cameras,
+  kinds,
+  language,
+  now = Date.now(),
+}) {
+  const t = (text) => pick(text, language);
+  if (cameras.length === 0) {
+    return {
+      ttl_seconds: WIDGET_TTL_SECONDS,
+      components: [{ type: 'text', variant: 'body', text: t(WIDGET_TEXTS.noCamera) }],
+    };
+  }
+  const names = new Map(cameras.map((camera) => [camera.id, camera.name]));
+  const { camera, kind, list } = matchingDetections(entries, state, cameras, kinds);
+  const components = [];
+
+  if (list.length > 0) {
+    const index = shownIndex(list, state);
+    const entry = list[index];
+    const what = `${t(WIDGET_TEXTS.kinds[entry.kind] ?? { en: entry.kind })} · ${names.get(entry.camera)}`;
+    const position = t(widgetPosition(index + 1, list.length));
+    const when = formatWhen(entry.at, language, now);
+    components.push(
+      // The end first: cut, the caption keeps the time and the position.
+      {
+        type: 'text',
+        variant: 'caption',
+        text: `${clip(what, 80 - when.length - position.length - 6)} · ${when} (${position})`,
+      },
+      { type: 'image', key: entry.key, alt: clip(what, 100), fit: 'contain' },
+    );
+  } else {
+    components.push({ type: 'text', variant: 'body', text: t(WIDGET_TEXTS.noDetectionImage) });
+  }
+
+  components.push({
+    type: 'status',
+    items: [
+      {
+        label: t(WIDGET_TEXTS.camera),
+        value: clip(camera === ALL ? t(WIDGET_TEXTS.allCameras) : names.get(camera), 40),
+      },
+      {
+        label: t(WIDGET_TEXTS.type),
+        value: kind === ALL ? t(WIDGET_TEXTS.allTypes) : t(WIDGET_TEXTS.kinds[kind]),
+      },
+    ],
+  });
+
+  if (list.length > 0) {
+    components.push(
+      {
+        type: 'button',
+        label: t(WIDGET_TEXTS.older),
+        icon: 'chevron-left',
+        style: 'secondary',
+        action: { key: WIDGET_ACTIONS.OLDER },
+      },
+      {
+        type: 'button',
+        label: t(WIDGET_TEXTS.newer),
+        icon: 'chevron-right',
+        style: 'secondary',
+        action: { key: WIDGET_ACTIONS.NEWER },
+      },
+    );
+  }
+  components.push(
+    {
+      type: 'button',
+      label: t(WIDGET_TEXTS.camera),
+      icon: 'video',
+      style: 'secondary',
+      action: {
+        key: WIDGET_ACTIONS.FILTER_CAMERA,
+        fields: [
+          {
+            key: 'camera',
+            type: 'select',
+            required: true,
+            label: WIDGET_TEXTS.camera,
+            options: [
+              { value: ALL, label: WIDGET_TEXTS.allCameras },
+              ...cameras.map((entry) => ({ value: entry.id, label: { en: clip(entry.name, 40) } })),
+            ],
+            default: camera,
+          },
+        ],
+      },
+    },
+    {
+      type: 'button',
+      label: t(WIDGET_TEXTS.type),
+      icon: 'tag',
+      style: 'secondary',
+      action: {
+        key: WIDGET_ACTIONS.FILTER_TYPE,
+        fields: [
+          {
+            key: 'type',
+            type: 'select',
+            required: true,
+            label: WIDGET_TEXTS.type,
+            options: [
+              { value: ALL, label: WIDGET_TEXTS.allTypes },
+              ...kinds.map((entry) => ({ value: entry, label: WIDGET_TEXTS.kinds[entry] })),
+            ],
+            default: kind,
+          },
+        ],
+      },
+    },
+  );
+  return { ttl_seconds: WIDGET_TTL_SECONDS, components };
 }
 
 /**

@@ -111,12 +111,13 @@ Une caméra endormie derrière un Home Hub n'est pas hors ligne : son hub dit qu
 
 ### Widgets du tableau de bord
 
-Deux widgets s'ajoutent au tableau de bord :
+Trois widgets s'ajoutent au tableau de bord :
 
 - **Caméra Reolink** montre une caméra : sa dernière image, sa batterie, l'heure de ses dernières détections (« en cours » pendant une détection, la date en plus avant aujourd'hui) et ses boutons. **Nouvelle image** prend une image tout de suite ; **Allumer le projecteur** ou **Éteindre le projecteur** suit l'état réel du projecteur ; **Sirène** demande une confirmation avant de la faire sonner, puis devient **Arrêter la sirène** ; **Préréglage** envoie une caméra motorisée vers une de ses positions enregistrées. Chaque bouton n'apparaît que si la caméra a la fonction.
 - **Caméras Reolink** liste les caméras choisies, ou toutes si le champ **Caméras** reste vide (8 au plus) : une vignette, le type de la dernière détection dans un badge de couleur (mouvement en bleu clair, personne en orange, véhicule en bleu, animal en vert, sonnette en rouge) et en dessous son heure, précédée de **Hors ligne** quand la caméra ne répond plus, suivie du niveau de batterie pour une caméra sur batterie. **Rafraîchir les images** capture tout de suite une image de chacune.
+- **Détections Reolink** montre en grand l'image prise au début d'une détection, pour revoir ce qui s'est passé : l'image de la caméra, elle, est remplacée à chaque rafraîchissement (toutes les minutes sur une caméra filaire). Au-dessus, le type, la caméra, l'heure (la date en plus avant aujourd'hui) et sa place parmi les détections affichées. **Plus ancienne** et **Plus récente** passent d'une détection à l'autre. Les lignes **Caméra** et **Type** disent ce qui est affiché, et les boutons du même nom le changent (**Toutes** les caméras du champ **Caméras**, ou une seule ; **Tous** les types, ou un seul). Les 8 dernières images de chaque type sont gardées pour chaque caméra : une suite de mouvements ne chasse pas l'image d'une personne. Une caméra sur batterie sous le seuil où aucune image n'est prise n'en ajoute pas.
 
-Afficher un widget ne réveille jamais une caméra : il montre la dernière image que Gladys a reçue. Seuls les boutons envoient une commande ; une image demandée par un bouton respecte la protection de la batterie, comme le bouton de la configuration. Les heures des détections sont enregistrées dans l'intégration et survivent à un redémarrage ou à une mise à jour.
+Afficher un widget ne réveille jamais une caméra : il montre la dernière image que Gladys a reçue. Seuls les boutons envoient une commande ; une image demandée par un bouton respecte la protection de la batterie, comme le bouton de la configuration. Les heures et les images des détections sont enregistrées dans l'intégration et survivent à un redémarrage ou à une mise à jour ; rien n'est gardé des détections d'avant l'installation de cette version.
 
 ### Caméras motorisées (PTZ)
 

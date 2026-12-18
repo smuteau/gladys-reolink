@@ -49,6 +49,7 @@ src/reolink/events.js       detections (ONVIF or polled) and battery
 src/reolink/batteryGuard.js capture throttling on battery models
 src/reolink/reachability.js when a camera is reported offline / back online
 src/reolink/detectionLog.js last detection times, saved under /data
+src/detectionImages.js      last detection images, saved under /data
 src/widgets.js              dashboard widgets: content, buttons, refreshes
 src/widgetImages.js         widget image keys and thumbnails
 gladys-assistant-integration.json   manifest
@@ -80,7 +81,8 @@ docs/{en,fr,de,es}.md       user documentation, re-hosted by the store
 - **Battery cameras.** Every capture wakes the radio: never add a request on a
   timer without going through `BatteryGuard` and the sleep states of the hub.
 - **The container rootfs is read-only.** Write only under `/data` (today:
-  `detections.json`, the detection times of the widgets); captures go through
+  `detections.json`, the detection times of the widgets, and
+  `detection-images/`, the images of the last detections); captures go through
   pipes, never temporary files.
 - **Four languages.** Every user-facing text (manifest, action results,
   `docs/*.md`, README) exists in English, French, German and Spanish, with the

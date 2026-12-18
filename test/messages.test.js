@@ -13,6 +13,7 @@ import {
   presetList,
   refreshResult,
   WIDGET_TEXTS,
+  widgetPosition,
   widgetDone,
   widgetFailure,
 } from '../src/messages.js';
@@ -104,6 +105,7 @@ test('the widget texts exist in the four languages of Gladys', () => {
       assertTranslated(name, text);
     }
   }
+  assertTranslated('position', widgetPosition(2, 8));
   for (const what of ['imageTaken', 'sirenOn', 'presetMoving']) {
     assertTranslated(what, widgetDone(what, 'Gate', 'Door'));
   }

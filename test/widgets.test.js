@@ -17,6 +17,11 @@ import {
   buildOverviewContent,
   formatWhen,
   KIND_COLORS,
+  ALL,
+  DetectionsBrowser,
+  buildDetectionsContent,
+  matchingDetections,
+  browseDetections,
 } from '../src/widgets.js';
 import { DETECTION_KINDS } from '../src/reolink/events.js';
 import { WidgetImages } from '../src/widgetImages.js';
@@ -253,7 +258,7 @@ test('the widget refreshes are sent at once, then held and grouped', async () =>
   let now = 0;
   const nudger = new WidgetNudger({
     gladys: { requestWidgetRefresh: (key) => sent.push(key) },
-    keys: Object.values(WIDGETS),
+    keys: [WIDGETS.CAMERA, WIDGETS.OVERVIEW],
     intervalMs: 30,
     now: () => now,
   });
@@ -277,4 +282,176 @@ test('the overview row: no detection yet, no badge', () => {
   const [row] = buildOverviewContent([view], 'fr', NOW).components[0].items;
   assert.equal(row.badge, undefined);
   assert.equal(row.subtitle, 'Aucune détection · Batterie 85\u202f%');
+});
+
+// --- The detections widget ---------------------------------------------------
+
+const DOORBELL = { id: 'reolink:UID1', name: 'Sonnette' };
+const GATE = { id: 'reolink:UID2', name: 'Portail' };
+const KINDS = ['motion', 'people', 'vehicle'];
+/** Newest first, as `DetectionImages.list()` gives them. */
+const ENTRIES = [
+  { camera: DOORBELL.id, kind: 'motion', at: NOW - 60_000, key: 'det-00000000000000000003' },
+  { camera: GATE.id, kind: 'vehicle', at: NOW - 3_600_000, key: 'det-00000000000000000002' },
+  {
+    camera: DOORBELL.id,
+    kind: 'people',
+    at: new Date(2026, 11, 17, 14, 2).getTime(),
+    key: 'det-00000000000000000001',
+  },
+];
+
+/**
+ * The content of a detections widget showing both cameras.
+ * @param {object} state - Its state.
+ * @param {object[]} [entries] - The saved detections.
+ * @returns {object} The content.
+ */
+const detectionsContent = (state, entries = ENTRIES) =>
+  buildDetectionsContent({
+    entries,
+    state,
+    cameras: [DOORBELL, GATE],
+    kinds: KINDS,
+    language: 'fr',
+    now: NOW,
+  });
+
+test('the detections widget shows the newest image, its filter and four buttons', () => {
+  const state = new DetectionsBrowser().stateOf({ cameras: [] });
+  const content = detectionsContent(state);
+  assert.deepEqual(validateWidgetContent(content), []);
+
+  const [caption] = byType(content, 'text');
+  assert.equal(caption.variant, 'caption');
+  assert.equal(
+    caption.text,
+    `Mouvement · Sonnette · ${formatWhen(NOW - 60_000, 'fr', NOW)} (1 sur 3)`,
+  );
+  const [image] = byType(content, 'image');
+  assert.equal(image.key, 'det-00000000000000000003');
+  assert.equal(image.fit, 'contain');
+
+  const [status] = byType(content, 'status');
+  assert.deepEqual(
+    status.items.map((item) => [item.label, item.value]),
+    [
+      ['Caméra', 'Toutes'],
+      ['Type', 'Tous'],
+    ],
+  );
+
+  const buttons = byType(content, 'button');
+  // Named like the status rows they change.
+  assert.deepEqual(
+    buttons.map((button) => button.label),
+    ['Plus ancienne', 'Plus récente', 'Caméra', 'Type'],
+  );
+  const [, , camera, type] = buttons;
+  assert.deepEqual(
+    camera.action.fields[0].options.map((option) => option.value),
+    [ALL, DOORBELL.id, GATE.id],
+  );
+  assert.equal(camera.action.fields[0].default, ALL);
+  assert.deepEqual(
+    type.action.fields[0].options.map((option) => option.value),
+    [ALL, ...KINDS],
+  );
+});
+
+test('an older detection shows its date, and the filter narrows what is browsed', () => {
+  const state = { camera: DOORBELL.id, kind: 'people', shown: null };
+  const content = detectionsContent(state);
+  assert.deepEqual(validateWidgetContent(content), []);
+  // Seen days later, the day is there.
+  assert.equal(byType(content, 'text')[0].text, 'Personne · Sonnette · 17/12/26 14:02 (1 sur 1)');
+  assert.deepEqual(
+    byType(content, 'status')[0].items.map((item) => item.value),
+    ['Sonnette', 'Personne'],
+  );
+  const [, , camera, type] = byType(content, 'button');
+  assert.equal(camera.action.fields[0].default, DOORBELL.id);
+  assert.equal(type.action.fields[0].default, 'people');
+});
+
+test('older and newer move through the matching detections, and stop at the ends', () => {
+  const state = { camera: ALL, kind: ALL, shown: null };
+  const { list } = matchingDetections(ENTRIES, state, [DOORBELL, GATE], KINDS);
+  assert.equal(browseDetections(state, list, -1), false, 'already the newest');
+  assert.equal(browseDetections(state, list, 1), true);
+  assert.equal(byType(detectionsContent(state), 'image')[0].key, 'det-00000000000000000002');
+  assert.equal(browseDetections(state, list, 1), true);
+  assert.equal(browseDetections(state, list, 1), false, 'no older one');
+
+  // A new detection while browsing: the one shown stays.
+  const newer = [
+    { camera: GATE.id, kind: 'motion', at: NOW, key: 'det-00000000000000000004' },
+    ...ENTRIES,
+  ];
+  assert.equal(byType(detectionsContent(state, newer), 'image')[0].key, 'det-00000000000000000001');
+  assert.match(byType(detectionsContent(state, newer), 'text')[0].text, /\(4 sur 4\)$/);
+
+  // Back on the newest, the widget follows the ones to come again.
+  const { list: all } = matchingDetections(newer, state, [DOORBELL, GATE], KINDS);
+  while (browseDetections(state, all, -1));
+  assert.equal(state.shown, null);
+});
+
+test('a filter on a camera no longer shown, or a type none has, falls back to all', () => {
+  const state = { camera: 'reolink:gone', kind: 'animal', shown: null };
+  const { camera, kind, list } = matchingDetections(ENTRIES, state, [DOORBELL, GATE], KINDS);
+  assert.equal(camera, ALL);
+  assert.equal(kind, ALL);
+  assert.equal(list.length, 3);
+  // The detections of a camera outside the widget are not shown.
+  assert.equal(matchingDetections(ENTRIES, state, [GATE], KINDS).list.length, 1);
+});
+
+test('the detections widget with nothing saved yet keeps its filter buttons', () => {
+  const content = detectionsContent({ camera: ALL, kind: ALL, shown: null }, []);
+  assert.deepEqual(validateWidgetContent(content), []);
+  assert.match(byType(content, 'text')[0].text, /^Pas encore d'image de détection/);
+  assert.equal(byType(content, 'image').length, 0);
+  assert.deepEqual(
+    byType(content, 'button').map((button) => button.action.key),
+    ['filter_camera', 'filter_type'],
+  );
+
+  const none = buildDetectionsContent({
+    entries: [],
+    state: {},
+    cameras: [],
+    kinds: [],
+    language: 'en',
+    now: NOW,
+  });
+  assert.deepEqual(validateWidgetContent(none), []);
+  assert.equal(none.components[0].text, 'No Reolink camera in Gladys yet.');
+});
+
+test('a long camera name is cut, never the time and the position', () => {
+  const long = {
+    id: GATE.id,
+    name: 'Caméra du portail principal côté rue, près de la boîte aux lettres',
+  };
+  const content = buildDetectionsContent({
+    entries: ENTRIES,
+    state: { camera: GATE.id, kind: ALL, shown: null },
+    cameras: [DOORBELL, long],
+    kinds: KINDS,
+    language: 'fr',
+    now: NOW,
+  });
+  assert.deepEqual(validateWidgetContent(content), []);
+  const [caption] = byType(content, 'text');
+  assert.ok(caption.text.length <= 80, caption.text);
+  assert.match(caption.text, /… · \d\d:\d\d \(1 sur 1\)$/);
+});
+
+test('each widget settings has its own state', () => {
+  const browser = new DetectionsBrowser();
+  const one = browser.stateOf({ cameras: ['b', 'a'] });
+  one.kind = 'people';
+  assert.equal(browser.stateOf({ cameras: ['a', 'b'] }).kind, 'people', 'same cameras, any order');
+  assert.equal(browser.stateOf({ cameras: [] }).kind, ALL);
 });

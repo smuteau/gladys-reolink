@@ -367,7 +367,31 @@ export const WIDGET_TEXTS = {
     fr: 'Aucune caméra Reolink dans Gladys pour le moment.',
   },
   presetNeeded: { en: 'Choose a preset.', fr: 'Choisissez un préréglage.' },
+  camera: { en: 'Camera', fr: 'Caméra' },
+  type: { en: 'Type', fr: 'Type' },
+  allCameras: { en: 'All', fr: 'Toutes' },
+  allTypes: { en: 'All', fr: 'Tous' },
+  older: { en: 'Older', fr: 'Plus ancienne' },
+  newer: { en: 'Newer', fr: 'Plus récente' },
+  noOlder: { en: 'No older detection.', fr: 'Pas de détection plus ancienne.' },
+  noNewer: { en: 'This is the newest detection.', fr: "C'est la détection la plus récente." },
+  noDetectionImage: {
+    en: 'No detection image yet: each new detection adds its image here.',
+    fr: "Pas encore d'image de détection : chaque nouvelle détection ajoute la sienne ici.",
+  },
 };
+
+/**
+ * Where the detection shown stands among the matching ones, newest first.
+ * @param {number} rank - Its rank, 1 for the newest.
+ * @param {number} total - How many match.
+ * @returns {object} The multi-language text.
+ * @example
+ * widgetPosition(2, 8); // { en: '2 of 8', fr: '2 sur 8' }
+ */
+export function widgetPosition(rank, total) {
+  return { en: `${rank} of ${total}`, fr: `${rank} sur ${total}` };
+}
 
 /**
  * The toast shown after a widget button, in the four languages.

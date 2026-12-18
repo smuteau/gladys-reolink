@@ -239,6 +239,39 @@ test('the overview lists every camera when none is chosen', async () => {
   );
 });
 
+test('the detections widget starts empty, with its filter buttons', async () => {
+  const ack = await gladys.fake.widgetGet('detections', {
+    settings: { cameras: [] },
+    language: 'fr',
+  });
+  assert.equal(ack.success, true, ack.error);
+  assert.deepEqual(validateWidgetContent(ack.data.content), []);
+  const buttons = ack.data.content.components.filter((component) => component.type === 'button');
+  assert.deepEqual(
+    buttons.map((button) => button.label),
+    ['Caméra', 'Type'],
+  );
+
+  const filtered = await gladys.fake.widgetAction('detections', 'filter_type', undefined, {
+    settings: { cameras: [] },
+    values: { type: 'motion' },
+  });
+  assert.equal(filtered.success, true, filtered.error);
+  const after = await gladys.fake.widgetGet('detections', {
+    settings: { cameras: [] },
+    language: 'fr',
+  });
+  const status = after.data.content.components.find((component) => component.type === 'status');
+  assert.deepEqual(
+    status.items.map((item) => item.value),
+    ['Toutes', 'Mouvement'],
+  );
+
+  // An image key that is not a saved detection is refused.
+  const image = await gladys.fake.widgetGetImage('det-00000000000000000000');
+  assert.equal(image.success, false);
+});
+
 test('a camera widget set to a camera no longer in Gladys says so', async () => {
   const ack = await gladys.fake.widgetGet('camera', { settings: { camera: 'reolink:gone' } });
   assert.equal(ack.success, true, ack.error);

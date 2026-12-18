@@ -292,6 +292,7 @@ test('the widgets and their settings are the ones agreed, forever', () => {
     [
       [WIDGETS.CAMERA, [['camera', 'select', 'devices', true]]],
       [WIDGETS.OVERVIEW, [['cameras', 'multi_select', 'devices', undefined]]],
+      [WIDGETS.DETECTIONS, [['cameras', 'multi_select', 'devices', undefined]]],
     ],
   );
   for (const widget of manifest.widgets) {

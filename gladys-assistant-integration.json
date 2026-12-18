@@ -731,6 +731,34 @@
         }
       ],
       "action_timeout_seconds": 120
+    },
+    {
+      "key": "detections",
+      "label": {
+        "en": "Reolink detections",
+        "fr": "Détections Reolink"
+      },
+      "description": {
+        "en": "The images of the last detections, to look back at what happened.",
+        "fr": "Les images des dernières détections, pour revoir ce qui s'est passé."
+      },
+      "icon": "eye",
+      "settings": [
+        {
+          "key": "cameras",
+          "type": "multi_select",
+          "source": "devices",
+          "label": {
+            "en": "Cameras",
+            "fr": "Caméras"
+          },
+          "description": {
+            "en": "Empty: every camera.",
+            "fr": "Vide : toutes les caméras."
+          }
+        }
+      ],
+      "action_timeout_seconds": 10
     }
   ]
 }

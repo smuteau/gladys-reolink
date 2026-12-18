@@ -138,8 +138,16 @@ const widgetImages = new WidgetImages({
  */
 const sirensSounding = new Set();
 
-/** Asks the core to refresh the widgets after a new image or detection. */
-const widgetNudger = new WidgetNudger({ gladys, keys: Object.values(WIDGETS) });
+/**
+ * Asks the core to refresh the camera and overview widgets after a new image
+ * or detection. Not the detections widget: the core answers at most 30
+ * contents a minute for the whole integration, and every refresh of a camera
+ * image would spend one of them on a widget it does not change.
+ */
+const widgetNudger = new WidgetNudger({ gladys, keys: [WIDGETS.CAMERA, WIDGETS.OVERVIEW] });
+
+/** Asks the core to refresh the detections widget, once a detection image is saved. */
+const detectionsNudger = new WidgetNudger({ gladys, keys: [WIDGETS.DETECTIONS] });
 
 /**
  * Publish a new image of a camera, and have the widgets show it.
@@ -419,8 +427,9 @@ const watcher = new EventWatcher({
     // The time the detection log recorded, so both widgets show the same one.
     const at = detectionLog.timesOf(device.external_id)[kind] ?? Date.now();
     const image = await captureDeviceImage(device);
-    // Saved before the publish: its refresh of the widgets then shows it.
-    await detectionImages.add(device.external_id, kind, at, image);
+    if (await detectionImages.add(device.external_id, kind, at, image)) {
+      detectionsNudger.nudge();
+    }
     await publishImage(device, image);
   },
 });
@@ -1312,6 +1321,7 @@ gladys.handleShutdown(async (signal) => {
   watcher.stop();
   stopImageRefresh();
   widgetNudger.stop();
+  detectionsNudger.stop();
   await detectionLog.flush();
   await detectionImages.flush();
   // Hand the sessions back: the camera keeps them open on its side and only

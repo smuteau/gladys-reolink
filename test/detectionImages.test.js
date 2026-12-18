@@ -29,7 +29,7 @@ async function inFolder(body) {
 test('a detection image is saved, listed and served', () =>
   inFolder(async (dir) => {
     const images = new DetectionImages({ dir });
-    await images.add('cam-1', 'people', 1000, jpeg(1));
+    assert.equal(await images.add('cam-1', 'people', 1000, jpeg(1)), true);
     const [entry] = images.list();
     assert.equal(entry.camera, 'cam-1');
     assert.equal(entry.kind, 'people');
@@ -114,10 +114,10 @@ test('an image that cannot be written is not listed, and never throws', () =>
     // The folder is a file: every write fails.
     await writeFile(join(dir, '..', 'blocker'), '');
     const images = new DetectionImages({ dir: join(dir, '..', 'blocker', 'images') });
-    await images.add('cam-1', 'motion', 1, jpeg(1));
+    assert.equal(await images.add('cam-1', 'motion', 1, jpeg(1)), false);
     assert.deepEqual(images.list(), []);
     // Not an image: ignored.
-    await images.add('cam-1', 'motion', 2, 'not an image');
+    assert.equal(await images.add('cam-1', 'motion', 2, 'not an image'), false);
     assert.deepEqual(images.list(), []);
   }));
 

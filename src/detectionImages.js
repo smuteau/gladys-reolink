@@ -173,14 +173,14 @@ export class DetectionImages {
    * @param {string} kind - The detection type (`motion`, `people`...).
    * @param {number} at - When it started, in ms.
    * @param {string} image - The `image/jpg;base64,...` string.
-   * @returns {Promise<void>} Resolves once saved, or once it failed.
+   * @returns {Promise<boolean>} True once saved and listed, false when it failed.
    * @example
    * await images.add(device.external_id, 'people', Date.now(), image);
    */
   add(camera, kind, at, image) {
-    const run = this.queue.then(() => this.addNow(camera, kind, at, image));
-    this.queue = run.catch(() => {});
-    return this.queue;
+    const run = this.queue.then(() => this.addNow(camera, kind, at, image)).catch(() => false);
+    this.queue = run.then(() => {});
+    return run;
   }
 
   /**
@@ -189,14 +189,14 @@ export class DetectionImages {
    * @param {string} kind - The detection type.
    * @param {number} at - When it started, in ms.
    * @param {string} image - The `image/jpg;base64,...` string.
-   * @returns {Promise<void>} Resolves once saved, or once it failed.
+   * @returns {Promise<boolean>} True once saved and listed.
    * @example
    * await images.addNow(device.external_id, 'people', Date.now(), image);
    */
   async addNow(camera, kind, at, image) {
     const raw = rawBase64(image);
     if (!raw) {
-      return;
+      return false;
     }
     const key = `${KEY_PREFIX}${createHash('sha1').update(raw).digest('hex').slice(0, 20)}`;
     try {
@@ -219,11 +219,13 @@ export class DetectionImages {
           .map((old) => unlink(this.fileOf(old)).catch(() => {})),
       );
       this.writeFailed = false;
+      return true;
     } catch (e) {
       if (!this.writeFailed) {
         logger.warn(`The image of a detection could not be saved: ${e.message}`);
       }
       this.writeFailed = true;
+      return false;
     }
   }
 

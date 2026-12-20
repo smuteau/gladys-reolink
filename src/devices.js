@@ -610,15 +610,6 @@ export async function resolveCameras(candidate, config, report = newDiscoveryRep
       return [];
     }
 
-    // TEST IMAGE ONLY (issue #18): the serial of GetDevInfo changes at every
-    // boot on the Video Doorbell PoE; does GetP2p give a UID that does not?
-    const p2p = await api.send('GetP2p').catch((e) => ({ error: e.message }));
-    logger.info(
-      `Identity of ${devInfo.model || 'Reolink'} at ${candidate.ip}: ` +
-        `UDP uid=${candidate.uid || '(none)'}, GetDevInfo serial=${devInfo.serial || '(none)'}, ` +
-        `GetP2p=${p2p ? JSON.stringify(p2p).slice(0, 300) : '(no answer)'}`,
-    );
-
     const multiChannel = isMultiChannelHost(devInfo);
     const channels = await listChannels(api, devInfo);
     // Once per ADDRESS: the servers belong to the host, a hub serves the RTSP

@@ -191,5 +191,8 @@ Les positions sont lues à la découverte de la caméra. Relancez un scan après
 **Une caméra de mon Home Hub n'apparaît pas.**
 Le hub ne liste que les caméras qu'il peut joindre à cet instant. Vérifiez que la caméra est alimentée et à portée du hub, puis relancez un scan.
 
+**Une caméra revient comme un nouvel appareil après un redémarrage.**
+Certaines caméras, comme la Video Doorbell PoE, changent de numéro de série à chaque démarrage. L'intégration les reconnaît désormais à l'UID affiché dans l'application Reolink, qui ne change pas. Après la mise à jour de l'intégration, ouvrez **Découverte** et lancez un scan : la caméra déjà ajoutée passe en « Déjà ajouté » et garde son historique, vos scènes et vos widgets. Avant ce scan, Découverte peut encore la proposer comme nouvelle : n'ajoutez rien. Si Gladys a déjà créé plusieurs appareils pour la même caméra, gardez celui que vous voulez conserver, supprimez les autres, puis relancez un scan.
+
 **Une caméra sur batterie ajoutée avant la version 1.4.0 n'a pas de fonctionnalité En charge.**
 La fonctionnalité est nouvelle : ouvrez **Découverte**, lancez un scan et **mettez à jour** la caméra. La fonctionnalité est ajoutée ; les autres, leur historique et vos scènes sont conservés.

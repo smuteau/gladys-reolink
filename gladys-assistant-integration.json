@@ -554,6 +554,52 @@
       ]
     },
     {
+      "key": "doorbell_pressed",
+      "label": {
+        "en": "Reolink: doorbell pressed",
+        "fr": "Reolink : appui sur une sonnette",
+        "de": "Reolink: Türklingel gedrückt",
+        "es": "Reolink: timbre pulsado"
+      },
+      "description": {
+        "en": "Someone pressed the button of a Reolink doorbell.",
+        "fr": "Quelqu'un a appuyé sur le bouton d'une sonnette Reolink.",
+        "de": "Jemand hat die Taste einer Reolink-Türklingel gedrückt.",
+        "es": "Alguien ha pulsado el botón de un timbre Reolink."
+      },
+      "fields": [
+        {
+          "key": "camera",
+          "type": "multi_select",
+          "source": "devices",
+          "label": {
+            "en": "Cameras",
+            "fr": "Caméras",
+            "de": "Kameras",
+            "es": "Cámaras"
+          },
+          "description": {
+            "en": "Empty: every doorbell. A camera without a doorbell never fires it.",
+            "fr": "Vide : toutes les sonnettes. Une caméra sans sonnette ne le déclenche jamais.",
+            "de": "Leer: alle Türklingeln. Eine Kamera ohne Türklingel löst ihn nie aus.",
+            "es": "Vacío: todos los timbres. Una cámara sin timbre nunca lo activa."
+          }
+        }
+      ],
+      "variables": [
+        {
+          "key": "camera_name",
+          "type": "string",
+          "label": {
+            "en": "Camera name",
+            "fr": "Nom de la caméra",
+            "de": "Kameraname",
+            "es": "Nombre de la cámara"
+          }
+        }
+      ]
+    },
+    {
       "key": "camera_offline",
       "label": {
         "en": "Reolink: camera offline",

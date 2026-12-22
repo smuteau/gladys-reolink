@@ -89,7 +89,9 @@ Les détections de personne, de véhicule et d'animal apparaissent comme des dé
 
 ### Sonnette
 
-Le bouton de la sonnette apparaît comme une fonctionnalité **Sonnette** : le tableau de bord affiche « Sonne » pendant un appel, puis l'heure du dernier, et l'éditeur de scènes propose **« Si la sonnette sonne »**.
+Le bouton de la sonnette apparaît comme une fonctionnalité **Sonnette** : le tableau de bord affiche « Sonne » pendant un appel, puis l'heure du dernier.
+
+Pour lancer une scène quand quelqu'un sonne, choisissez le déclencheur **« Reolink : appui sur une sonnette »** (voir Déclencheurs de scène). Les scènes déjà faites avec « Si la sonnette sonne » continuent de fonctionner.
 
 ### Une image fraîche dans une scène
 
@@ -97,15 +99,18 @@ L'éditeur de scènes propose **« Reolink : prendre une image fraîche »** : e
 
 ### Déclencheurs de scène
 
-L'éditeur de scènes propose trois déclencheurs Reolink. Leur champ **Caméras** laissé vide vaut pour toutes les caméras : une seule scène suffit au lieu d'une par caméra.
+L'éditeur de scènes propose quatre déclencheurs Reolink. Leur champ **Caméras** laissé vide vaut pour toutes les caméras (toutes les sonnettes pour l'appui sur une sonnette) : une seule scène suffit au lieu d'une par caméra.
 
 | Déclencheur                              | Quand                                                                                                                      | Variables                                                             |
 | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
 | **Reolink : détection**                  | Une caméra détecte un mouvement, une personne, un véhicule ou un animal (champ **Détection**, vide = toutes)               | Nom de la caméra, détection (`motion`, `person`, `vehicle`, `animal`) |
+| **Reolink : appui sur une sonnette**     | Quelqu'un appuie sur le bouton d'une sonnette Reolink                                                                      | Nom de la caméra                                                      |
 | **Reolink : caméra hors ligne**          | Une caméra ne répond plus depuis au moins une minute : coupure de courant, Wi-Fi, batterie vide, hors de portée de son hub | Nom de la caméra                                                      |
 | **Reolink : caméra de nouveau en ligne** | Une caméra signalée hors ligne répond de nouveau                                                                           | Nom de la caméra                                                      |
 
-Quand **Reolink : détection** se déclenche, l'image de la caméra est déjà celle de la détection. « Envoyer une image de caméra » envoie l'image de la caméra choisie dans cette action : pour recevoir l'image de la détection, choisissez la même caméra dans le déclencheur et dans l'action, par exemple « quand une personne est détectée au portail, m'envoyer l'image du portail ». Avec plusieurs caméras dans le déclencheur, ajoutez la variable **Nom de la caméra** au texte du message pour savoir laquelle a détecté. Seule exception, une caméra sur batterie sous le niveau où aucune image n'est prise garde son image précédente. Une personne qui passe déclenche souvent aussi un mouvement : avec le champ **Détection** vide, la scène part alors deux fois, choisissez les types voulus pour l'éviter. L'appui sur le bouton d'une sonnette n'en fait pas partie (utilisez « Si la sonnette sonne ») ; ses détections de mouvement et de personne, si.
+Quand **Reolink : détection** se déclenche, l'image de la caméra est déjà celle de la détection. « Envoyer une image de caméra » envoie l'image de la caméra choisie dans cette action : pour recevoir l'image de la détection, choisissez la même caméra dans le déclencheur et dans l'action, par exemple « quand une personne est détectée au portail, m'envoyer l'image du portail ». Avec plusieurs caméras dans le déclencheur, ajoutez la variable **Nom de la caméra** au texte du message pour savoir laquelle a détecté. Seule exception, une caméra sur batterie sous le niveau où aucune image n'est prise garde son image précédente. Une personne qui passe déclenche souvent aussi un mouvement : avec le champ **Détection** vide, la scène part alors deux fois, choisissez les types voulus pour l'éviter. L'appui sur le bouton d'une sonnette n'en fait pas partie (il a son propre déclencheur) ; ses détections de mouvement et de personne, si.
+
+**Reolink : appui sur une sonnette** se déclenche lui aussi une fois l'image prise. Pour recevoir l'image de la personne qui sonne, choisissez votre sonnette dans le déclencheur et dans « Envoyer une image de caméra ». Une caméra sans sonnette ne le déclenche jamais, même choisie dans le champ **Caméras**.
 
 Une caméra endormie derrière un Home Hub n'est pas hors ligne : son hub dit qu'elle est là, sans la réveiller. Une caméra qui ne répondait déjà plus au démarrage de l'intégration ne déclenche rien, pour ne pas la signaler de nouveau à chaque redémarrage ou mise à jour. Une caméra qui envoie ses détections en ONVIF compte comme présente tant que son flux fonctionne : sa panne n'est vue qu'une fois le flux en échec et la vérification régulière revenue, ce qui peut prendre plus d'une minute.
 

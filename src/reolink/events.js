@@ -42,6 +42,14 @@ import {
 } from './constants.js';
 
 /**
+ * The scene triggers fired when a detection starts, on any camera, and when
+ * someone presses a doorbell. Their keys and the `type` values of the first one
+ * (the `sceneType` below) are stored in the user's scenes: never renamed.
+ */
+export const DETECTION_SCENE_TRIGGER = 'detection';
+export const DOORBELL_SCENE_TRIGGER = 'doorbell_pressed';
+
+/**
  * The detections, and the feature each one publishes. The `key` is both the
  * field `readStates` fills and the kind an ONVIF event is classified as, so the
  * two paths publish through the very same table.
@@ -68,17 +76,15 @@ const DETECTIONS = [
     key: 'animal',
     sceneType: 'animal',
   },
-  // The doorbell has its own scene trigger in the core ("the doorbell rings"),
-  // so it is not one of the types of the "detection" trigger.
-  { capability: CAPABILITIES.DOORBELL, suffix: FEATURE_SUFFIXES.DOORBELL, key: 'doorbell' },
+  // A trigger of its own, not a type of "detection": an empty type there means
+  // every detection, so the scenes left on it would start firing on a press.
+  {
+    capability: CAPABILITIES.DOORBELL,
+    suffix: FEATURE_SUFFIXES.DOORBELL,
+    key: 'doorbell',
+    sceneTrigger: DOORBELL_SCENE_TRIGGER,
+  },
 ];
-
-/**
- * The scene trigger fired when a detection starts, on any camera. Its key and
- * the `type` values (the `sceneType` above) are stored in the user's scenes:
- * never renamed.
- */
-export const DETECTION_SCENE_TRIGGER = 'detection';
 
 /** The `type` values the "detection" trigger can carry, for the manifest test. */
 export const DETECTION_SCENE_TYPES = DETECTIONS.map((entry) => entry.sceneType).filter(Boolean);
@@ -422,6 +428,7 @@ export class EventWatcher {
     await this.publishDetection(device, ids.feature(detection.suffix), event.active, {
       kind: event.kind,
       sceneType: detection.sceneType,
+      sceneTrigger: detection.sceneTrigger,
       // An ONVIF message IS a change, unlike a polled state: a detection that
       // starts before the first poll must still fire. Only the snapshot a
       // camera sends right after subscribing describes a past state.
@@ -565,6 +572,7 @@ export class EventWatcher {
       await this.publishDetection(device, ids.feature(detection.suffix), states[detection.key], {
         kind: detection.key,
         sceneType: detection.sceneType,
+        sceneTrigger: detection.sceneTrigger,
       });
     }
   }
@@ -718,6 +726,8 @@ export class EventWatcher {
    * @param {string} options.kind - What it is, for the logs and the callback.
    * @param {string} [options.sceneType] - Its `type` in the "detection" scene
    * trigger; none for a detection the trigger does not offer.
+   * @param {string} [options.sceneTrigger] - The scene trigger to fire: the
+   * "detection" one for a detection with a `sceneType`, otherwise none.
    * @param {boolean} [options.resets] - Whether it must come back down.
    * @param {boolean} [options.edge] - The value is a CHANGE reported by the
    * camera, not a state read: it is published even before any baseline.
@@ -730,7 +740,14 @@ export class EventWatcher {
     device,
     featureId,
     detected,
-    { kind, sceneType, resets = true, edge = false, resetMs = DETECTION_RESET_MS },
+    {
+      kind,
+      sceneType,
+      sceneTrigger = sceneType ? DETECTION_SCENE_TRIGGER : null,
+      resets = true,
+      edge = false,
+      resetMs = DETECTION_RESET_MS,
+    },
   ) {
     const previous = this.published.get(featureId);
     const value = detected ? 1 : 0;
@@ -785,12 +802,12 @@ export class EventWatcher {
     }
     // After the capture: a scene that sends the camera image on this trigger
     // then sends the image of the detection, not one taken minutes before.
-    if (sceneType) {
+    if (sceneTrigger) {
       await this.gladys
-        .publishSceneEvent(DETECTION_SCENE_TRIGGER, {
+        .publishSceneEvent(sceneTrigger, {
           camera: device.external_id,
           camera_name: device.name,
-          type: sceneType,
+          ...(sceneType ? { type: sceneType } : {}),
         })
         .catch((e) => logger.debug(`Firing the ${kind} scene trigger failed: ${e.message}`));
     }

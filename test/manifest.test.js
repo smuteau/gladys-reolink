@@ -276,6 +276,31 @@ test('the "detection" trigger offers exactly the types the code fires', () => {
   assert.deepEqual(offered.map((option) => option.value).sort(), [...DETECTION_SCENE_TYPES].sort());
 });
 
+test('the scene triggers, their fields and variables are the ones agreed, forever', () => {
+  // A scene keeps the key of its trigger and of its fields, and its messages
+  // the names of the variables: one renamed or removed breaks it silently.
+  assert.deepEqual(
+    manifest.scene_triggers.map((trigger) => [
+      trigger.key,
+      trigger.fields.map((field) => [field.key, field.type, field.source, field.required]),
+      trigger.variables.map((variable) => variable.key),
+    ]),
+    [
+      [
+        'detection',
+        [
+          ['camera', 'multi_select', 'devices', undefined],
+          ['type', 'multi_select', undefined, undefined],
+        ],
+        ['camera_name', 'type'],
+      ],
+      ['doorbell_pressed', [['camera', 'multi_select', 'devices', undefined]], ['camera_name']],
+      ['camera_offline', [['camera', 'multi_select', 'devices', undefined]], ['camera_name']],
+      ['camera_online', [['camera', 'multi_select', 'devices', undefined]], ['camera_name']],
+    ],
+  );
+});
+
 test('the widgets and their settings are the ones agreed, forever', () => {
   // A placed widget keeps its settings in the dashboard: a key renamed or
   // removed breaks it (the core rejects the unknown setting).

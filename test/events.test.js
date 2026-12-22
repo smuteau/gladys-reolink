@@ -614,12 +614,24 @@ test('a detection fires the "detection" scene trigger, after its image', async (
   watcher.stop();
 });
 
-test('a doorbell press is not a "detection" event', async () => {
-  // The core has its own trigger for it ("the doorbell rings").
+test('a doorbell press fires its own scene trigger, never "detection"', async () => {
+  // An empty type in "detection" means every detection: a press fired there
+  // would start the scenes left on it.
   const { watcher, gladys, device, sessions } = setup({
     answers: { GetMdState: { state: 0 }, GetAlarm: { visitor: { support: 1, alarm_state: 0 } } },
     capabilities: 'doorbell',
   });
+  const order = [];
+  watcher.onDetection = async (target, kind) => {
+    order.push(`image:${kind}`);
+    // A failed capture must not lose the press.
+    throw new Error('REOLINK_TIMEOUT');
+  };
+  const publishSceneEvent = gladys.publishSceneEvent.bind(gladys);
+  gladys.publishSceneEvent = async (key, data) => {
+    order.push(`event:${key}`);
+    return publishSceneEvent(key, data);
+  };
   await watcher.checkDevice(device);
   const ringing = fakeApi({
     GetMdState: { state: 0 },
@@ -627,9 +639,38 @@ test('a doorbell press is not a "detection" event', async () => {
   });
   sessions.swap({ api: ringing, camera: { name: device.name, channel: 0 } });
   await watcher.checkDevice(device);
+  // Still reported at the next round: one event per press.
+  await watcher.checkDevice(device);
 
+  // The feature keeps its states: the scenes on "If the doorbell rings" too.
   assert.deepEqual(statesFor(gladys, 'doorbell'), [0, 1]);
+  assert.deepEqual(gladys.published.sceneEvents, [
+    {
+      key: 'doorbell_pressed',
+      data: { camera: device.external_id, camera_name: device.name },
+    },
+  ]);
+  assert.deepEqual(order, ['image:doorbell', 'event:doorbell_pressed']);
+  watcher.stop();
+});
+
+test('a press pushed over ONVIF fires the doorbell trigger at once, a past one does not', async () => {
+  const { watcher, gladys, device } = setup({ answers: {}, capabilities: 'doorbell' });
+  const push = (active, initial = false) =>
+    watcher.handleOnvifEvent(device.external_id, { kind: 'doorbell', active, initial });
+
+  // The snapshot a camera sends right after subscribing describes the past.
+  await push(true, true);
   assert.deepEqual(gladys.published.sceneEvents, []);
+  await push(false);
+
+  await push(true);
+  await push(false);
+  await push(true);
+  assert.deepEqual(
+    gladys.published.sceneEvents.map((event) => event.key),
+    ['doorbell_pressed', 'doorbell_pressed'],
+  );
   watcher.stop();
 });
 

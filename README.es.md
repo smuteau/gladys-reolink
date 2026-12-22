@@ -54,10 +54,12 @@ Documentación de usuario: [English](docs/en.md) · [Français](docs/fr.md) · [
   se agote y nunca despierta una cámara que su hub indica como dormida.
 - **Acciones de configuración**: probar la conexión (qué sabe hacer cada cámara, ONVIF, RTSP), listar las posiciones
   PTZ, actualizar todas las imágenes.
-- **Cuatro idiomas** para la pantalla de configuración y los resultados de las acciones: inglés, francés, alemán,
-  español.
-
-La integración no declara ningún widget de panel propio: las cámaras usan el widget de cámara de Gladys.
+- **Widgets del panel**: **Cámara Reolink** (imagen, batería, horas de las detecciones, botones del foco, la sirena y
+  las posiciones), **Cámaras Reolink** (una lista con la última detección de cada cámara) y **Detecciones Reolink** (las
+  imágenes de las últimas detecciones, guardadas en `/data`, limitadas y borradas con su cámara). Mostrarlos nunca
+  despierta una cámara.
+- **Cuatro idiomas** para la pantalla de configuración, los widgets y los resultados de las acciones: inglés,
+  francés, alemán, español.
 
 ## Arquitectura
 
@@ -128,7 +130,9 @@ sequenceDiagram
 Un dispositivo lleva en sus parámetros todo lo necesario para alcanzar su cámara (dirección, puerto, esquema, canal,
 capacidades, URL RTSP, puerto ONVIF): un poll, un comando o una imagen nunca necesitan un nuevo descubrimiento. Su
 identificador externo se basa en el **UID** de la cámara, luego en su dirección MAC y luego en su dirección IP:
-sobrevive a un cambio de nombre y a una nueva concesión DHCP.
+sobrevive a un cambio de nombre y a una nueva concesión DHCP. El UID es el que muestra la aplicación Reolink, no el
+número de serie, que algunos modelos cambian en cada reinicio; una cámara añadida con su número de serie conserva su
+dispositivo.
 
 ## Instalación
 

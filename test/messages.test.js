@@ -9,6 +9,7 @@ import {
   apiOff,
   authRefused,
   passwordNeeded,
+  duplicateDevices,
   joinMessages,
   presetList,
   refreshResult,
@@ -70,6 +71,31 @@ test('the HTTP-off message names the addresses and every switch to turn on', () 
     assert.match(message[language], /192\.168\.1\.119, 192\.168\.1\.120/);
     for (const server of ['HTTPS', 'RTSP', 'ONVIF']) {
       assert.match(message[language], new RegExp(server));
+    }
+  }
+});
+
+test('the duplicates message names the devices, their camera, and where to go', () => {
+  const message = duplicateDevices([
+    { model: 'Reolink Video Doorbell PoE', ip: '192.168.1.119', names: ['Door', 'Door 2'] },
+    { model: 'RLC-810A', ip: '192.168.1.120', names: ['Yard', 'Yard'] },
+  ]);
+  assertTranslated('duplicateDevices', message);
+  // The names of the tabs, as the Gladys interface translates them.
+  const tabs = {
+    en: ['Devices', 'Discover'],
+    fr: ['Appareils', 'Découverte'],
+    de: ['Geräte', 'Entdecken'],
+    es: ['Dispositivos', 'Descubrir'],
+  };
+  for (const language of LANGUAGES) {
+    assert.match(
+      message[language],
+      /Door\W+Door 2.+\(Reolink Video Doorbell PoE, 192\.168\.1\.119\)/,
+    );
+    assert.match(message[language], /Yard\W+Yard.+\(RLC-810A, 192\.168\.1\.120\)/);
+    for (const tab of tabs[language]) {
+      assert.ok(message[language].includes(tab), `${language}: ${tab}`);
     }
   }
 });

@@ -16,12 +16,12 @@ const CLOCK = () => 1_000_000;
 const jpeg = (n) => `image/jpg;base64,${Buffer.from(`jpeg-${n}`).toString('base64')}`;
 
 /**
- * The images once a detections widget was shown, which starts the saving.
+ * The images, a detections widget being shown, which starts the saving.
  * @param {DetectionImages} images - The images.
  * @returns {Promise<DetectionImages>} The same, saving.
  */
 async function shown(images) {
-  await images.enable();
+  await images.markShown();
   return images;
 }
 
@@ -251,9 +251,9 @@ test('nothing is saved until a detections widget is shown, then across restarts'
     assert.deepEqual(images.list(), []);
     await assert.rejects(readdir(dir), { code: 'ENOENT' });
 
-    await images.enable();
+    await images.markShown();
     assert.equal(await images.add('cam-1', 'people', 2, jpeg(2)), true);
-    // After a restart, the index left says a widget was shown.
+    // After a restart, the index says when a widget was shown.
     const restarted = new DetectionImages({ now: CLOCK, dir });
     await restarted.load();
     assert.equal(await restarted.add('cam-1', 'motion', 3, jpeg(3)), true);
@@ -272,4 +272,82 @@ test('read again at a reconnection, the detections are not doubled', () =>
       [2, 1],
     );
     assert.equal((await jpegFiles(dir)).length, 2);
+  }));
+
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+
+/**
+ * When the index says a widget was last shown.
+ * @param {string} dir - The folder.
+ * @returns {Promise<number>} The time, in ms.
+ */
+const shownAtOf = async (dir) =>
+  Date.parse(JSON.parse(await readFile(join(dir, 'index.json'), 'utf8')).shown_at);
+
+test('the saving stops 30 days after the widget was last shown, and starts again with it', () =>
+  inFolder(async (dir) => {
+    const start = Date.UTC(2026, 11, 1);
+    let now = start;
+    const clock = () => now;
+    const images = await shown(new DetectionImages({ dir, now: clock }));
+
+    // Three weeks of holidays: still saving, and the last days are there.
+    now = start + 21 * DAY;
+    assert.equal(await images.add('cam-1', 'people', now, jpeg(1)), true);
+    assert.equal(images.list().length, 1);
+
+    now = start + 30 * DAY;
+    assert.equal(await images.add('cam-1', 'people', now, jpeg(2)), true);
+
+    // The widget was removed: nothing more, a restart included.
+    now = start + 30 * DAY + 1;
+    assert.equal(await images.add('cam-1', 'people', now, jpeg(3)), false);
+    const restarted = new DetectionImages({ dir, now: clock });
+    await restarted.load();
+    assert.equal(await restarted.add('cam-1', 'people', now, jpeg(3)), false);
+
+    // The last images go at their age, no widget asking for them.
+    now = start + 38 * DAY;
+    assert.equal(await restarted.expire(), true);
+    assert.deepEqual(await jpegFiles(dir), []);
+    assert.equal(await restarted.expire(), false, 'nothing left: nothing written');
+
+    await restarted.markShown();
+    assert.equal(await restarted.add('cam-1', 'people', now, jpeg(4)), true);
+  }));
+
+test('the time the widget was shown is written at most once an hour', () =>
+  inFolder(async (dir) => {
+    const start = Date.UTC(2026, 11, 1);
+    let now = start;
+    const images = await shown(new DetectionImages({ dir, now: () => now }));
+    assert.equal(await shownAtOf(dir), start);
+
+    now = start + HOUR - 1;
+    await images.markShown();
+    assert.equal(await shownAtOf(dir), start);
+
+    now = start + HOUR;
+    await images.markShown();
+    assert.equal(await shownAtOf(dir), start + HOUR);
+
+    // The clock was ahead and is set right: no time left in the future.
+    now = start - 300 * DAY;
+    await images.markShown();
+    assert.equal(await shownAtOf(dir), now);
+  }));
+
+test('a widget shown before the index is read does not empty it', () =>
+  inFolder(async (dir) => {
+    const first = await shown(new DetectionImages({ now: CLOCK, dir }));
+    await first.add('cam-1', 'people', 1, jpeg(1));
+
+    // A dashboard already open asks as soon as the integration connects.
+    const later = () => CLOCK() + DAY;
+    const second = new DetectionImages({ now: later, dir });
+    await Promise.all([second.markShown(), second.load()]);
+    assert.equal(second.list().length, 1);
+    assert.equal((await jpegFiles(dir)).length, 1);
+    assert.equal(await shownAtOf(dir), later());
   }));

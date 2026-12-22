@@ -54,10 +54,12 @@ Documentation utilisateur : [English](docs/en.md) · [Français](docs/fr.md) · 
   batterie ne s'épuise et ne réveille jamais une caméra que son hub signale en veille.
 - **Actions de configuration** : tester la connexion (ce que sait faire chaque caméra, ONVIF, RTSP), lister les
   positions PTZ, rafraîchir toutes les images.
-- **Quatre langues** pour l'écran de configuration et les résultats des actions : anglais, français, allemand,
-  espagnol.
-
-L'intégration ne déclare pas de widget de tableau de bord : les caméras utilisent le widget caméra de Gladys.
+- **Widgets du tableau de bord** : **Caméra Reolink** (image, batterie, heures des détections, boutons du projecteur,
+  de la sirène et des préréglages), **Caméras Reolink** (une liste avec la dernière détection de chaque caméra) et
+  **Détections Reolink** (les images des dernières détections, gardées sous `/data`, limitées et effacées avec leur
+  caméra). Les afficher ne réveille jamais une caméra.
+- **Quatre langues** pour l'écran de configuration, les widgets et les résultats des actions : anglais, français,
+  allemand, espagnol.
 
 ## Architecture
 
@@ -128,7 +130,8 @@ sequenceDiagram
 Un appareil porte dans ses paramètres tout ce qu'il faut pour joindre sa caméra (adresse, port, schéma, canal,
 capacités, URL RTSP, port ONVIF) : un poll, une commande ou une image n'exige jamais de nouvelle découverte. Son
 identifiant externe repose sur l'**UID** de la caméra, puis son adresse MAC, puis son adresse IP : il survit à un
-renommage et à un changement de bail DHCP.
+renommage et à un changement de bail DHCP. L'UID est celui qu'affiche l'application Reolink, pas le numéro de série, que
+certains modèles changent à chaque redémarrage ; une caméra ajoutée sous son numéro de série garde son appareil.
 
 ## Installation
 

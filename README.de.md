@@ -54,10 +54,12 @@ Benutzerdokumentation: [English](docs/en.md) · [Français](docs/fr.md) · [Deut
   nie eine Kamera weckt, die ihr Hub als schlafend meldet.
 - **Konfigurationsaktionen**: Verbindung testen (was jede Kamera kann, ONVIF, RTSP), PTZ-Positionen auflisten, alle
   Bilder aktualisieren.
-- **Vier Sprachen** für den Konfigurationsbildschirm und die Ergebnisse der Aktionen: Englisch, Französisch, Deutsch,
-  Spanisch.
-
-Die Integration deklariert kein eigenes Dashboard-Widget: Die Kameras nutzen das Kamera-Widget von Gladys.
+- **Dashboard-Widgets**: **Reolink-Kamera** (Bild, Akku, Uhrzeiten der Erkennungen, Tasten für Scheinwerfer, Sirene
+  und Positionen), **Reolink-Kameras** (eine Liste mit der letzten Erkennung jeder Kamera) und **Reolink-Erkennungen**
+  (die Bilder der letzten Erkennungen, unter `/data` aufbewahrt, begrenzt und mit ihrer Kamera gelöscht). Sie
+  anzuzeigen weckt nie eine Kamera.
+- **Vier Sprachen** für den Konfigurationsbildschirm, die Widgets und die Ergebnisse der Aktionen: Englisch,
+  Französisch, Deutsch, Spanisch.
 
 ## Architektur
 
@@ -128,7 +130,8 @@ sequenceDiagram
 Ein Gerät trägt in seinen Parametern alles, was nötig ist, um seine Kamera zu erreichen (Adresse, Port, Schema, Kanal,
 Fähigkeiten, RTSP-URL, ONVIF-Port): Ein Poll, ein Befehl oder ein Bild braucht nie eine neue Suche. Seine externe ID
 beruht auf der **UID** der Kamera, dann auf ihrer MAC-Adresse, dann auf ihrer IP-Adresse: Sie übersteht eine
-Umbenennung und einen neuen DHCP-Lease.
+Umbenennung und einen neuen DHCP-Lease. Die UID ist die, die die Reolink-App anzeigt, nicht die Seriennummer, die manche
+Modelle bei jedem Neustart ändern; eine unter ihrer Seriennummer hinzugefügte Kamera behält ihr Gerät.
 
 ## Installation
 

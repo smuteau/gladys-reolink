@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { adoptKnownDevices, hostIdentity, readP2pUid } from '../src/devices.js';
+import { adoptKnownDevices, hostIdentity, newDiscoveryReport, readP2pUid } from '../src/devices.js';
 import { fakeApi, fakeDevice, fakeGladys } from './helpers/fakeGladys.js';
 
 const gladys = fakeGladys();
@@ -122,13 +122,114 @@ test('a device adopted before is found by its P2P UID, wherever it is and whatev
   assert.equal(camera.platformId, '141400000000001');
 });
 
-test('among duplicates none is chosen: the user keeps the one to keep', () => {
+test('among duplicates none is chosen, and the camera is left out until the user keeps one', () => {
+  const kept = doorbellDevice({ serial: '141400000000001' });
+  const duplicate = doorbellDevice({ serial: '141400000000002', name: 'Doorbell 2' });
+  const report = newDiscoveryReport();
+  assert.deepEqual(adoptKnownDevices(gladys, [doorbell()], [kept, duplicate], report), []);
+  assert.deepEqual(report.duplicates, [
+    { model: MODEL, ip: '192.168.1.119', names: ['Doorbell', 'Doorbell 2'] },
+  ]);
+
+  // The user deleted the other one: the one kept is adopted at the next scan.
+  const next = newDiscoveryReport();
+  const [camera] = adoptKnownDevices(gladys, [doorbell()], [kept], next);
+  assert.equal(camera.platformId, '141400000000001');
+  assert.deepEqual(next.duplicates, []);
+
+  // Or deleted them all: the camera is new again.
+  const [fresh] = adoptKnownDevices(gladys, [doorbell()], []);
+  assert.equal(fresh.platformId, P2P_UID);
+});
+
+test('duplicates of one camera leave the other cameras of the scan alone', () => {
   const devices = [
     doorbellDevice({ serial: '141400000000001' }),
     doorbellDevice({ serial: '141400000000002', name: 'Doorbell 2' }),
   ];
-  const [camera] = adoptKnownDevices(gladys, [doorbell()], devices);
-  assert.equal(camera.platformId, P2P_UID);
+  const other = doorbell({
+    ip: '192.168.1.120',
+    uid: '9527000OTHERUID1',
+    platformId: '9527000OTHERUID1',
+    p2pUid: '9527000OTHERUID1',
+    legacyPlatformId: '141400000000010',
+  });
+  const cameras = adoptKnownDevices(gladys, [doorbell(), other], devices);
+  assert.deepEqual(
+    cameras.map((camera) => camera.platformId),
+    ['9527000OTHERUID1'],
+  );
+});
+
+test('the device of the serial of this boot wins over the others on the same address', () => {
+  const devices = [
+    doorbellDevice({ serial: '141400000000001' }),
+    doorbellDevice({ serial: '141400000000003', name: 'Doorbell 2' }),
+  ];
+  const report = newDiscoveryReport();
+  const [camera] = adoptKnownDevices(gladys, [doorbell()], devices, report);
+  assert.equal(camera.platformId, '141400000000003');
+  assert.deepEqual(report.duplicates, []);
+});
+
+test('two cameras of one model that swapped their addresses each keep their own device', () => {
+  // Their serials are fixed: each finds its own device by it, and the device on
+  // its new address, which is the other one's, must not count.
+  const front = doorbellDevice({ serial: '141400000000003', name: 'Front', ip: '192.168.1.120' });
+  const back = doorbellDevice({ serial: '141400000000010', name: 'Back', ip: '192.168.1.119' });
+  const other = doorbell({
+    ip: '192.168.1.120',
+    uid: '9527000OTHERUID1',
+    platformId: '9527000OTHERUID1',
+    p2pUid: '9527000OTHERUID1',
+    legacyPlatformId: '141400000000010',
+  });
+  for (const devices of [
+    [front, back],
+    [back, front],
+  ]) {
+    const report = newDiscoveryReport();
+    const cameras = adoptKnownDevices(
+      gladys,
+      [doorbell(), structuredClone(other)],
+      devices,
+      report,
+    );
+    assert.deepEqual(
+      cameras.map((camera) => camera.platformId),
+      ['141400000000003', '141400000000010'],
+    );
+    assert.deepEqual(report.duplicates, []);
+  }
+});
+
+test('the former device of another camera is never taken for the one on the address', () => {
+  // The other camera was adopted before under another device, and its former
+  // serial also has a device here, on the address this new camera got: that one
+  // is a duplicate of the OTHER camera, not the device of this one.
+  const adopted = doorbellDevice({
+    serial: '141400000000009',
+    ip: '192.168.1.120',
+    uid: '9527000OTHERUID1',
+  });
+  const leftover = doorbellDevice({ serial: '141400000000010', name: 'Doorbell 2' });
+  const other = doorbell({
+    ip: '192.168.1.120',
+    uid: '9527000OTHERUID1',
+    platformId: '9527000OTHERUID1',
+    p2pUid: '9527000OTHERUID1',
+    legacyPlatformId: '141400000000010',
+  });
+  // Whatever the order of the scan.
+  for (const order of [
+    [doorbell(), structuredClone(other)],
+    [structuredClone(other), doorbell()],
+  ]) {
+    const cameras = adoptKnownDevices(gladys, order, [leftover, adopted]);
+    const idOf = (ip) => cameras.find((camera) => camera.ip === ip).platformId;
+    assert.equal(idOf('192.168.1.119'), P2P_UID);
+    assert.equal(idOf('192.168.1.120'), '141400000000009');
+  }
 });
 
 test('the device of another camera seen in the scan is never adopted', () => {
@@ -148,6 +249,25 @@ test('the device of another camera seen in the scan is never adopted', () => {
   const [camera, second] = adoptKnownDevices(gladys, cameras, [other]);
   assert.equal(camera.platformId, P2P_UID);
   assert.equal(second.platformId, '141400000000009');
+});
+
+test('the device of a camera that is off is never taken by one that got its address', () => {
+  // Another doorbell, recognized by its own UID before, is unplugged: nothing
+  // in this scan tells whose UID its device carries.
+  const unplugged = doorbellDevice({
+    serial: '141400000000009',
+    name: 'Back door',
+    uid: '9527000OTHERUID1',
+  });
+  const [fresh] = adoptKnownDevices(gladys, [doorbell()], [unplugged]);
+  assert.equal(fresh.platformId, P2P_UID);
+
+  // Nor does it count as a duplicate: the user would be told to delete it.
+  const own = doorbellDevice({ serial: '141400000000001' });
+  const report = newDiscoveryReport();
+  const [camera] = adoptKnownDevices(gladys, [doorbell()], [unplugged, own], report);
+  assert.equal(camera.platformId, '141400000000001');
+  assert.deepEqual(report.duplicates, []);
 });
 
 test('a camera whose id already has its device is left alone, and keeps that device', () => {

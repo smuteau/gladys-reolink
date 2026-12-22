@@ -109,6 +109,25 @@ Cuando se dispara **Reolink: detección**, la imagen de la cámara ya es la de l
 
 Una cámara dormida detrás de un Home Hub no está sin conexión: su hub indica que está ahí, sin despertarla. Una cámara que ya no respondía al iniciarse la integración no dispara nada, para no señalarla de nuevo en cada reinicio o actualización. Una cámara que envía sus detecciones por ONVIF cuenta como presente mientras su flujo funcione: su caída solo se ve cuando el flujo falla y la comprobación periódica toma el relevo, lo que puede tardar más de un minuto.
 
+### Widgets del panel
+
+La integración añade tres widgets al panel:
+
+- **Cámara Reolink** muestra una cámara: su última imagen, su batería, la hora de sus últimas detecciones («ahora» durante una detección, con la fecha antes de hoy) y sus botones. **Imagen nueva** toma una imagen en el acto; **Encender el foco** o **Apagar el foco** sigue el estado real del foco; **Sirena** pide una confirmación antes de hacerla sonar y luego pasa a **Detener la sirena**; **Posición** envía una cámara motorizada a una de sus posiciones guardadas. Cada botón solo aparece si la cámara tiene la función.
+- **Cámaras Reolink** lista las cámaras elegidas, o todas si el campo **Cámaras** se deja vacío (8 como máximo): una miniatura, el tipo de la última detección en una insignia de color (movimiento en azul claro, persona en naranja, vehículo en azul, animal en verde, timbre en rojo) y debajo su hora, precedida de **Sin conexión** cuando la cámara ya no responde, seguida del nivel de batería de una cámara con batería. **Actualizar las imágenes** captura en el acto una imagen de cada cámara de la lista, y de ninguna otra.
+- **Detecciones Reolink** muestra en grande la imagen tomada al inicio de una detección, para volver a ver lo que pasó: la imagen de la cámara, en cambio, se sustituye en cada actualización (cada minuto en una cámara con cable). Encima, el tipo, la cámara, la hora (con la fecha antes de hoy) y su lugar entre las detecciones mostradas. **Más antigua** y **Más reciente** pasan de una detección a otra. Las líneas **Cámara** y **Tipo** dicen lo que se muestra, y los botones del mismo nombre lo cambian (**Todas** las cámaras del campo **Cámaras**, o una sola; **Todos** los tipos, o uno solo). Dos widgets configurados con las mismas cámaras comparten esta elección y la imagen mostrada; con cámaras distintas, cada uno navega por su cuenta. Una cámara con batería por debajo del umbral en el que no se toma ninguna imagen no añade imágenes.
+
+Mostrar un widget nunca despierta una cámara: muestra la última imagen que Gladys recibió. Solo los botones envían una orden; una imagen pedida por un botón respeta la protección de la batería, como el botón de la configuración. Las horas y las imágenes de las detecciones se guardan en la integración y sobreviven a un reinicio o a una actualización; no se conserva nada de las detecciones anteriores a la instalación de esta versión.
+
+#### Las imágenes que guarda el widget Detecciones Reolink
+
+Estas imágenes pueden mostrar a personas que pasaron delante de sus cámaras. Solo se guardan mientras se usa un widget **Detecciones Reolink**: no se guarda nada mientras no se haya mostrado ninguno, y se dejan de guardar tras 30 días sin que se muestre el widget, por ejemplo cuando lo ha quitado del panel. Se vuelven a guardar en cuanto se muestra un widget. Mientras se guardan, la integración conserva, para cada detección, la imagen tomada a su inicio, con la cámara, el tipo y la hora, y nada más:
+
+- **dónde**: en la carpeta de datos de la integración, en su Gladys;
+- **cuántas**: las 8 últimas imágenes de cada tipo para cada cámara, para que una serie de movimientos no desplace la imagen de una persona, y 50 MB como máximo para todas las cámaras juntas, empezando por las más antiguas;
+- **cuánto tiempo**: 7 días como máximo, incluso cuando ya no se guardan nuevas;
+- **borrado**: las imágenes de una cámara se borran cuando la elimina de Gladys, y todas cuando desinstala la integración.
+
 ### Cámaras motorizadas (PTZ)
 
 - **Mover** muestra flechas en el panel. Cada pulsación mueve la cámara un pequeño paso, que se detiene solo — una escena que envía un movimiento nunca deja la cámara girando. Una cámara que solo tiene zoom recibe únicamente los botones de zoom.
@@ -171,6 +190,14 @@ Las posiciones se leen al descubrir la cámara. Vuelva a lanzar una búsqueda de
 
 **Una cámara de mi Home Hub no aparece.**
 El hub solo lista las cámaras que puede alcanzar en ese momento. Compruebe que la cámara está alimentada y al alcance del hub, y vuelva a lanzar una búsqueda.
+
+**Una cámara vuelve a aparecer como un dispositivo nuevo después de un reinicio.**
+Algunas cámaras, como la Video Doorbell PoE, cambian de número de serie en cada arranque. La integración las reconoce ahora por el UID que muestra la aplicación Reolink, que no cambia. Después de actualizar la integración, abra **Descubrir** y lance una búsqueda: la cámara ya añadida pasa a «Ya añadido» y conserva su historial, sus escenas y sus widgets. Antes de esa búsqueda, Descubrir todavía puede ofrecerla como nueva: no añada nada.
+
+Si Gladys ya ha creado varios dispositivos para la misma cámara, conserve el que quiera, elimine los demás en la pestaña **Dispositivos** y vuelva a lanzar una búsqueda.
+
+**Una cámara no aparece en Descubrir.**
+Abra primero la pestaña **Configuración**: un mensaje en la parte superior de la página puede indicarle el motivo. Una cámara que corresponde a varios de sus dispositivos espera a que elija cuál conservar: el mensaje da sus nombres, y la cámara no se ofrece hasta entonces, para no crear un dispositivo más. Sus dispositivos siguen funcionando. Una vez eliminados los demás, vuelva a lanzar una búsqueda: el dispositivo conservado se reconoce y el mensaje desaparece. En los demás casos, consulte «Si no se encuentra una cámara» más arriba.
 
 **Una cámara con batería añadida antes de la versión 1.4.0 no tiene la función Cargando.**
 La función es nueva: abra **Descubrir**, lance una búsqueda y **actualice** la cámara. La función se añade; las existentes, su historial y sus escenas se conservan.

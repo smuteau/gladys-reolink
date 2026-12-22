@@ -7,17 +7,18 @@
 // of a detection is saved under `/data`, the one writable place of the
 // container, with the camera, the type and the time.
 //
-// These are pictures of the people who passed by, so nothing is saved until a
-// detections widget is shown once (a user who never places one keeps no
-// picture), and they are bounded three ways: the last few images per camera AND per type (a run of motions, a light
-// turning on, never pushes a person out), a total size for all the cameras
-// (an NVR has 16 of them), and an age. The images of a camera go with it when
-// it is deleted from Gladys.
+// These are pictures of the people who passed by, so they are saved only while
+// a detections widget is in use, shown in the last 30 days: a user who never
+// places one, or who removed it, keeps no picture. They are bounded three ways:
+// the last few images per camera AND per type (a run of motions, a light
+// turning on, never pushes a person out), a total size for all the cameras (an
+// NVR has 16 of them), and an age. The images of a camera go with it when it is
+// deleted from Gladys.
 //
 // One JPEG file per image, named by its content: a person and a motion caught
-// by the same capture share one file. An index lists the detections; both are
-// replaced through a rename, so a container stopped mid-write never leaves half
-// a file.
+// by the same capture share one file. An index lists the detections and says
+// when a detections widget was last shown; both are replaced through a rename,
+// so a container stopped mid-write never leaves half a file.
 // -----------------------------------------------------------------------------
 
 import { createHash } from 'node:crypto';
@@ -42,6 +43,17 @@ export const DETECTION_IMAGES_MAX_BYTES = 50 * 1024 * 1024;
 
 /** How long an image is kept: enough to look back at a weekend away. */
 export const DETECTION_IMAGES_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * How long the images are saved after a detections widget was last shown. The
+ * core does not say when a widget is removed, only when one is displayed. Much
+ * longer than the age of the images: back from three weeks of holidays, the
+ * last days are there.
+ */
+export const DETECTION_IMAGES_UNSHOWN_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** How often, at most, the time the widget was shown is written. */
+const SHOWN_WRITE_INTERVAL_MS = 60 * 60 * 1000;
 
 /**
  * Sort detections newest first (stable: same time, order of arrival).
@@ -101,6 +113,8 @@ export class DetectionImages {
    * @param {number} [options.keep] - Images kept per camera and type.
    * @param {number} [options.maxBytes] - The most they take, all together.
    * @param {number} [options.maxAgeMs] - How long one is kept.
+   * @param {number} [options.maxUnshownMs] - How long they are saved after a
+   * detections widget was last shown.
    * @param {() => number} [options.now] - The clock.
    */
   constructor({
@@ -108,19 +122,24 @@ export class DetectionImages {
     keep = DETECTION_IMAGES_PER_TYPE,
     maxBytes = DETECTION_IMAGES_MAX_BYTES,
     maxAgeMs = DETECTION_IMAGES_MAX_AGE_MS,
+    maxUnshownMs = DETECTION_IMAGES_UNSHOWN_MS,
     now = Date.now,
   }) {
     this.dir = dir;
     this.bounds = { keep, maxBytes, maxAgeMs };
+    this.maxUnshownMs = maxUnshownMs;
     this.now = now;
     /** @type {{ camera: string, kind: string, at: number, key: string, bytes: number }[]} Newest first. */
     this.entries = [];
     this.expiring = false;
     /**
-     * Whether images are saved: once a detections widget asked for its
-     * content. Its index file existing says so across restarts.
+     * When a detections widget was last shown, within the hour; null when none
+     * was. In the index, so that it survives a restart.
+     * @type {number|null}
      */
-    this.enabled = false;
+    this.shownAt = null;
+    /** Whether the index was read: writing it before would empty it. */
+    this.loaded = false;
     // The writes run one after the other: two detections a second apart must
     // not write the index at the same time.
     this.queue = Promise.resolve();
@@ -161,18 +180,21 @@ export class DetectionImages {
    * await images.loadNow();
    */
   async loadNow() {
+    this.loaded = true;
     let saved;
     try {
       saved = JSON.parse(await readFile(join(this.dir, INDEX_FILE), 'utf8'));
     } catch (e) {
       if (e.code !== 'ENOENT') {
         logger.warn(`The detection images could not be read, starting empty: ${e.message}`);
-        // There was an index: a widget was shown.
-        this.enabled = true;
       }
       return;
     }
-    this.enabled = true;
+    const shownAt = Date.parse(saved?.shown_at);
+    // Read again at a reconnection: the memory is at least as recent.
+    if (this.shownAt === null && Number.isFinite(shownAt)) {
+      this.shownAt = shownAt;
+    }
     const listed = (
       saved?.version === FILE_VERSION && Array.isArray(saved.entries) ? saved.entries : []
     )
@@ -273,7 +295,7 @@ export class DetectionImages {
    */
   async addNow(camera, kind, at, image) {
     const raw = rawBase64(image);
-    if (!raw || !this.enabled) {
+    if (!raw || !this.isSaving()) {
       return false;
     }
     const key = `${KEY_PREFIX}${createHash('sha1').update(raw).digest('hex').slice(0, 20)}`;
@@ -312,20 +334,37 @@ export class DetectionImages {
   }
 
   /**
-   * Start saving the images, once a detections widget is shown: writes the
-   * index, which keeps it so after a restart. Never rejects.
+   * Tell whether the images are saved: a detections widget was shown recently.
+   * @returns {boolean} False when none was, or not for `maxUnshownMs`.
+   * @example
+   * images.isSaving();
+   */
+  isSaving() {
+    return this.shownAt !== null && this.now() - this.shownAt <= this.maxUnshownMs;
+  }
+
+  /**
+   * Note that a detections widget is shown, which starts or keeps the saving
+   * of the images. Written at most once an hour, a widget asking for its
+   * content at every refresh. Never rejects.
    * @returns {Promise<void>} Resolves once done.
    * @example
-   * await images.enable();
+   * await images.markShown();
    */
-  enable() {
+  markShown() {
     const run = this.queue.then(async () => {
-      if (this.enabled) {
+      if (!this.loaded) {
+        // A dashboard already open asks as soon as the integration connects.
+        await this.loadNow();
+      }
+      const now = this.now();
+      // Either way: a clock set back must not leave a time in the future.
+      if (this.shownAt !== null && Math.abs(now - this.shownAt) < SHOWN_WRITE_INTERVAL_MS) {
         return;
       }
+      this.shownAt = now;
       await mkdir(this.dir, { recursive: true });
       await this.saveIndex(this.entries);
-      this.enabled = true;
     });
     this.queue = run.catch((e) => {
       logger.warn(`The detection images cannot be saved: ${e.message}`);
@@ -358,7 +397,8 @@ export class DetectionImages {
 
   /**
    * Remove the images older than the age bound, once nothing else is written.
-   * Never rejects.
+   * Run on a timer too: with no widget shown and no image added any more,
+   * nothing else would remove the last ones. Never rejects.
    * @returns {Promise<boolean>} True when some were removed.
    * @example
    * await images.expire();
@@ -411,6 +451,7 @@ export class DetectionImages {
     const file = join(this.dir, INDEX_FILE);
     const content = {
       version: FILE_VERSION,
+      shown_at: this.shownAt === null ? null : new Date(this.shownAt).toISOString(),
       // Not the size: read from the file itself on load.
       entries: entries.map(({ camera, kind, at, key }) => ({
         camera,

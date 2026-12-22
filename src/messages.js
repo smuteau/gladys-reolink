@@ -206,6 +206,33 @@ export function apiOff(addresses) {
 }
 
 /**
+ * Name the devices that are the same camera, created again after each reboot.
+ *
+ * The camera is left out of the Discover tab until the user keeps one device:
+ * this message is the only place where its absence is explained.
+ * @param {Array<{ model: string, ip: string, names: string[] }>} duplicates -
+ * One entry per camera, with the names of its devices.
+ * @returns {object} The multi-language message.
+ * @example
+ * duplicateDevices([{ model: 'Reolink Video Doorbell PoE', ip: '192.168.1.42', names: ['Doorbell', 'Doorbell 2'] }]);
+ */
+export function duplicateDevices(duplicates) {
+  const list = (open, close) =>
+    duplicates
+      .map(
+        ({ model, ip, names }) =>
+          `${names.map((name) => `${open}${name}${close}`).join(', ')} (${model}, ${ip})`,
+      )
+      .join(' ; ');
+  return {
+    en: `Several devices match the same camera: ${list('"', '"')}. Keep the one you want, delete the others in the Devices tab, then run a scan in the Discover tab. Until then, this camera does not appear in Discover.`,
+    fr: `Plusieurs appareils correspondent à la même caméra : ${list('« ', ' »')}. Gardez celui que vous voulez, supprimez les autres dans l'onglet Appareils, puis lancez un scan dans l'onglet Découverte. D'ici là, cette caméra n'apparaît pas dans Découverte.`,
+    de: `Mehrere Geräte gehören zur selben Kamera: ${list('„', '“')}. Behalten Sie das gewünschte Gerät, löschen Sie die anderen im Tab „Geräte“ und starten Sie dann eine Suche im Tab „Entdecken“. Bis dahin erscheint diese Kamera nicht unter „Entdecken“.`,
+    es: `Varios dispositivos corresponden a la misma cámara: ${list('«', '»')}. Conserve el que quiera, elimine los demás en la pestaña Dispositivos y lance una búsqueda en la pestaña Descubrir. Hasta entonces, esta cámara no aparece en Descubrir.`,
+  };
+}
+
+/**
  * Put several multi-language messages one after the other.
  * @param {...object} messages - Messages `{ en, fr, de, es }`.
  * @returns {object} One message, the sentences of each language joined.
@@ -338,46 +365,102 @@ export function refreshResult(published, failures) {
  */
 export const WIDGET_TEXTS = {
   kinds: {
-    motion: { en: 'Motion', fr: 'Mouvement' },
-    people: { en: 'Person', fr: 'Personne' },
-    vehicle: { en: 'Vehicle', fr: 'Véhicule' },
-    animal: { en: 'Animal', fr: 'Animal' },
-    doorbell: { en: 'Doorbell', fr: 'Sonnette' },
+    motion: { en: 'Motion', fr: 'Mouvement', de: 'Bewegung', es: 'Movimiento' },
+    people: { en: 'Person', fr: 'Personne', de: 'Person', es: 'Persona' },
+    vehicle: { en: 'Vehicle', fr: 'Véhicule', de: 'Fahrzeug', es: 'Vehículo' },
+    animal: { en: 'Animal', fr: 'Animal', de: 'Tier', es: 'Animal' },
+    doorbell: { en: 'Doorbell', fr: 'Sonnette', de: 'Türklingel', es: 'Timbre' },
   },
-  now: { en: 'now', fr: 'en cours' },
-  never: { en: 'none', fr: 'aucune' },
-  noDetection: { en: 'No detection', fr: 'Aucune détection' },
-  offline: { en: 'Offline', fr: 'Hors ligne' },
-  noImage: { en: 'No image yet', fr: "Pas encore d'image" },
-  imageAlt: { en: 'Last image of', fr: 'Dernière image de' },
-  battery: { en: 'Battery', fr: 'Batterie' },
-  newImage: { en: 'New image', fr: 'Nouvelle image' },
-  spotlightOn: { en: 'Turn the spotlight on', fr: 'Allumer le projecteur' },
-  spotlightOff: { en: 'Turn the spotlight off', fr: 'Éteindre le projecteur' },
-  siren: { en: 'Siren', fr: 'Sirène' },
-  sirenStop: { en: 'Stop the siren', fr: 'Arrêter la sirène' },
-  preset: { en: 'Preset', fr: 'Préréglage' },
-  refreshImages: { en: 'Refresh the images', fr: 'Rafraîchir les images' },
+  now: { en: 'now', fr: 'en cours', de: 'jetzt', es: 'ahora' },
+  never: { en: 'none', fr: 'aucune', de: 'keine', es: 'ninguna' },
+  noDetection: {
+    en: 'No detection',
+    fr: 'Aucune détection',
+    de: 'Keine Erkennung',
+    es: 'Ninguna detección',
+  },
+  offline: { en: 'Offline', fr: 'Hors ligne', de: 'Offline', es: 'Sin conexión' },
+  noImage: {
+    en: 'No image yet',
+    fr: "Pas encore d'image",
+    de: 'Noch kein Bild',
+    es: 'Todavía no hay imagen',
+  },
+  imageAlt: {
+    en: 'Last image of',
+    fr: 'Dernière image de',
+    de: 'Letztes Bild von',
+    es: 'Última imagen de',
+  },
+  battery: { en: 'Battery', fr: 'Batterie', de: 'Akku', es: 'Batería' },
+  newImage: { en: 'New image', fr: 'Nouvelle image', de: 'Neues Bild', es: 'Imagen nueva' },
+  spotlightOn: {
+    en: 'Turn the spotlight on',
+    fr: 'Allumer le projecteur',
+    de: 'Scheinwerfer einschalten',
+    es: 'Encender el foco',
+  },
+  spotlightOff: {
+    en: 'Turn the spotlight off',
+    fr: 'Éteindre le projecteur',
+    de: 'Scheinwerfer ausschalten',
+    es: 'Apagar el foco',
+  },
+  siren: { en: 'Siren', fr: 'Sirène', de: 'Sirene', es: 'Sirena' },
+  sirenStop: {
+    en: 'Stop the siren',
+    fr: 'Arrêter la sirène',
+    de: 'Sirene stoppen',
+    es: 'Detener la sirena',
+  },
+  preset: { en: 'Preset', fr: 'Préréglage', de: 'Position', es: 'Posición' },
+  refreshImages: {
+    en: 'Refresh the images',
+    fr: 'Rafraîchir les images',
+    de: 'Bilder aktualisieren',
+    es: 'Actualizar las imágenes',
+  },
   cameraGone: {
     en: 'This camera is no longer in Gladys: choose another one in the widget settings.',
     fr: "Cette caméra n'est plus dans Gladys : choisissez-en une autre dans les réglages du widget.",
+    de: 'Diese Kamera ist nicht mehr in Gladys: Wählen Sie in den Einstellungen des Widgets eine andere.',
+    es: 'Esta cámara ya no está en Gladys: elija otra en los ajustes del widget.',
   },
   noCamera: {
     en: 'No Reolink camera in Gladys yet.',
     fr: 'Aucune caméra Reolink dans Gladys pour le moment.',
+    de: 'Noch keine Reolink-Kamera in Gladys.',
+    es: 'Todavía no hay ninguna cámara Reolink en Gladys.',
   },
-  presetNeeded: { en: 'Choose a preset.', fr: 'Choisissez un préréglage.' },
-  camera: { en: 'Camera', fr: 'Caméra' },
-  type: { en: 'Type', fr: 'Type' },
-  allCameras: { en: 'All', fr: 'Toutes' },
-  allTypes: { en: 'All', fr: 'Tous' },
-  older: { en: 'Older', fr: 'Plus ancienne' },
-  newer: { en: 'Newer', fr: 'Plus récente' },
-  noOlder: { en: 'This is the oldest detection.', fr: "C'est la détection la plus ancienne." },
-  noNewer: { en: 'This is the newest detection.', fr: "C'est la détection la plus récente." },
+  presetNeeded: {
+    en: 'Choose a preset.',
+    fr: 'Choisissez un préréglage.',
+    de: 'Wählen Sie eine Position.',
+    es: 'Elija una posición.',
+  },
+  camera: { en: 'Camera', fr: 'Caméra', de: 'Kamera', es: 'Cámara' },
+  type: { en: 'Type', fr: 'Type', de: 'Typ', es: 'Tipo' },
+  allCameras: { en: 'All', fr: 'Toutes', de: 'Alle', es: 'Todas' },
+  allTypes: { en: 'All', fr: 'Tous', de: 'Alle', es: 'Todos' },
+  older: { en: 'Older', fr: 'Plus ancienne', de: 'Älter', es: 'Más antigua' },
+  newer: { en: 'Newer', fr: 'Plus récente', de: 'Neuer', es: 'Más reciente' },
+  noOlder: {
+    en: 'This is the oldest detection.',
+    fr: "C'est la détection la plus ancienne.",
+    de: 'Das ist die älteste Erkennung.',
+    es: 'Es la detección más antigua.',
+  },
+  noNewer: {
+    en: 'This is the newest detection.',
+    fr: "C'est la détection la plus récente.",
+    de: 'Das ist die neueste Erkennung.',
+    es: 'Es la detección más reciente.',
+  },
   noDetectionImage: {
     en: 'No detection image yet: each new detection adds its image here.',
     fr: "Pas encore d'image de détection : chaque nouvelle détection ajoute la sienne ici.",
+    de: 'Noch kein Erkennungsbild: Jede neue Erkennung fügt hier ihr Bild hinzu.',
+    es: 'Todavía no hay imagen de detección: cada nueva detección añade la suya aquí.',
   },
 };
 
@@ -387,10 +470,15 @@ export const WIDGET_TEXTS = {
  * @param {number} total - How many match.
  * @returns {object} The multi-language text.
  * @example
- * widgetPosition(2, 8); // { en: '2 of 8', fr: '2 sur 8' }
+ * widgetPosition(2, 8); // { en: '2 of 8', fr: '2 sur 8', de: '2 von 8', es: '2 de 8' }
  */
 export function widgetPosition(rank, total) {
-  return { en: `${rank} of ${total}`, fr: `${rank} sur ${total}` };
+  return {
+    en: `${rank} of ${total}`,
+    fr: `${rank} sur ${total}`,
+    de: `${rank} von ${total}`,
+    es: `${rank} de ${total}`,
+  };
 }
 
 /**
@@ -405,13 +493,33 @@ export function widgetPosition(rank, total) {
 export function widgetDone(what, name, preset = '') {
   switch (what) {
     case 'sirenOn':
-      return { en: `Siren of ${name} on.`, fr: `Sirène de ${name} déclenchée.` };
+      return {
+        en: `Siren of ${name} on.`,
+        fr: `Sirène de ${name} déclenchée.`,
+        de: `Sirene von ${name} eingeschaltet.`,
+        es: `Sirena de ${name} activada.`,
+      };
     case 'sirenOff':
-      return { en: `Siren of ${name} off.`, fr: `Sirène de ${name} arrêtée.` };
+      return {
+        en: `Siren of ${name} off.`,
+        fr: `Sirène de ${name} arrêtée.`,
+        de: `Sirene von ${name} ausgeschaltet.`,
+        es: `Sirena de ${name} detenida.`,
+      };
     case 'presetMoving':
-      return { en: `${name} moves to "${preset}".`, fr: `${name} part vers « ${preset} ».` };
+      return {
+        en: `${name} moves to "${preset}".`,
+        fr: `${name} part vers « ${preset} ».`,
+        de: `${name} fährt zu „${preset}“.`,
+        es: `${name} se dirige a «${preset}».`,
+      };
     default:
-      return { en: `New image of ${name}.`, fr: `Nouvelle image de ${name}.` };
+      return {
+        en: `New image of ${name}.`,
+        fr: `Nouvelle image de ${name}.`,
+        de: `Neues Bild von ${name}.`,
+        es: `Imagen nueva de ${name}.`,
+      };
   }
 }
 
@@ -433,16 +541,22 @@ export function widgetFailure(name, error) {
     return {
       en: `The battery of ${name} is too low (${battery[1]}%): no image is taken, to spare it.`,
       fr: `La batterie de ${name} est trop faible (${battery[1]} %) : aucune image n'est prise, pour la préserver.`,
+      de: `Der Akku von ${name} ist zu schwach (${battery[1]} %): Es wird kein Bild aufgenommen, um ihn zu schonen.`,
+      es: `La batería de ${name} está demasiado baja (${battery[1]} %): no se toma ninguna imagen, para preservarla.`,
     };
   }
   if (reason.startsWith('REOLINK_CAMERA_ADDRESS_UNKNOWN')) {
     return {
       en: `The address of ${name} is unknown: search for the cameras again.`,
       fr: `L'adresse de ${name} est inconnue : relancez la recherche des caméras.`,
+      de: `Die Adresse von ${name} ist unbekannt: Starten Sie die Suche nach den Kameras erneut.`,
+      es: `La dirección de ${name} es desconocida: vuelva a lanzar la búsqueda de las cámaras.`,
     };
   }
   return {
     en: `${name} did not answer (${reason}).`,
     fr: `${name} n'a pas répondu (${reason}).`,
+    de: `${name} hat nicht geantwortet (${reason}).`,
+    es: `${name} no ha respondido (${reason}).`,
   };
 }

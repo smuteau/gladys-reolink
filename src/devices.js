@@ -455,6 +455,12 @@ export function channelPlatformId(entry, host) {
 }
 
 /**
+ * What tells a UID of the Reolink app from the serial older versions stored in
+ * `REOLINK_UID`: 16 letters and digits, where a serial is a number.
+ */
+const APP_UID = /^(?=.*[A-Z])[0-9A-Z]{16}$/;
+
+/**
  * Read the UID the Reolink app shows (Info → UID), from `GetP2p`.
  *
  * The serial of `GetDevInfo` is not always fixed: on the Video Doorbell PoE
@@ -504,29 +510,46 @@ export function hostIdentity({ candidate, devInfo, p2pUid, multiChannel }) {
  * would get today is not that device's.
  *
  * A camera now identified by its P2P UID keeps the external id it was created
- * with, so its history, scenes and widgets stay. In order:
+ * with, so its history, scenes and widgets stay. In order, each step for every
+ * camera before the next one:
  *   1. the device whose `REOLINK_UID` is its P2P UID (adopted before);
- *   2. otherwise, ONCE, the device it had before the P2P UID was read: the one
- *      of its serial (or MAC, or address), or one on the same address, channel
- *      and model whose UID is not the P2P UID of another camera. Found once,
- *      that device gets the P2P UID in its params, and step 1 finds it from
- *      then on.
- * When several devices qualify in step 2 (duplicates created by the changing
- * serial), none is chosen: the user decides which one to keep.
+ *   2. the device it had before the P2P UID was read, under its serial (or MAC,
+ *      or address): an exact match, taken directly;
+ *   3. a device on the same address, channel and model, for a serial that
+ *      changed since. Never the device of another camera, on this address
+ *      because of a DHCP lease: one that already carries a UID of the Reolink
+ *      app (step 1 would have found it, were it this camera's), or the former
+ *      device of another camera of the scan.
+ * Found once, a device gets the P2P UID in its params, and step 1 finds it from
+ * then on.
+ *
+ * When several devices qualify in step 3 (duplicates created by the changing
+ * serial), none is chosen: the user decides which one to keep. Until then the
+ * camera is left out, because offering it as new would only add one more
+ * duplicate, and `report.duplicates` names the devices.
  * @param {object} gladys - The SDK instance, which namespaces the ids.
  * @param {object[]} cameras - The resolved cameras; their `platformId` may change.
  * @param {object[]} [devices] - The devices the user created.
- * @returns {object[]} The same cameras.
+ * @param {object} [report] - Collects the duplicates (see `newDiscoveryReport`).
+ * @returns {object[]} The cameras to offer: the same ones, without those that
+ * wait for the user to choose between duplicates.
  * @example
- * adoptKnownDevices(gladys, cameras, gladys.devices);
+ * const cameras = adoptKnownDevices(gladys, resolved, gladys.devices, report);
  */
-export function adoptKnownDevices(gladys, cameras, devices = gladys.devices || []) {
+export function adoptKnownDevices(
+  gladys,
+  cameras,
+  devices = gladys.devices || [],
+  report = newDiscoveryReport(),
+) {
   const ours = devices.filter((device) => parsePlatformId(device.external_id) !== null);
   const normalized = (value) =>
     String(value || '')
       .trim()
       .toUpperCase();
   const deviceIdOf = (platformId) => cameraIds(gladys, platformId).device;
+  const formerIdOf = (camera) =>
+    camera.legacyPlatformId ? deviceIdOf(camera.legacyPlatformId) : null;
 
   // A device already matching a camera's id belongs to that camera.
   const claimed = new Set(
@@ -534,52 +557,69 @@ export function adoptKnownDevices(gladys, cameras, devices = gladys.devices || [
       .map((camera) => deviceIdOf(camera.platformId))
       .filter((id) => ours.some((device) => device.external_id === id)),
   );
+  let waiting = cameras.filter(
+    (camera) => normalized(camera.p2pUid) && !claimed.has(deviceIdOf(camera.platformId)),
+  );
+
+  const hasUidOf = (device, camera) =>
+    normalized(getParam(device, DEVICE_PARAMS.UID)) === normalized(camera.p2pUid);
+  const adopt = (camera, device) => {
+    if (!hasUidOf(device, camera)) {
+      logger.info(
+        `"${device.name}" is now recognized by the UID of the Reolink app, which does not change when the camera reboots`,
+      );
+    }
+    camera.platformId = parsePlatformId(device.external_id);
+    claimed.add(device.external_id);
+  };
+  // One step for every camera still waiting: `matches` tells whether a device
+  // nobody claimed is the camera's.
+  const adoptExact = (matches) => {
+    waiting = waiting.filter((camera) => {
+      const device = ours.find(
+        (entry) => !claimed.has(entry.external_id) && matches(entry, camera),
+      );
+      if (device) {
+        adopt(camera, device);
+      }
+      return !device;
+    });
+  };
+  adoptExact(hasUidOf);
+  adoptExact((device, camera) => device.external_id === formerIdOf(camera));
+
   const seenUids = new Set(cameras.map((camera) => normalized(camera.p2pUid)).filter(Boolean));
-
-  cameras.forEach((camera) => {
-    const uid = normalized(camera.p2pUid);
-    if (!uid || claimed.has(deviceIdOf(camera.platformId))) {
-      return;
-    }
-    const free = ours.filter((device) => !claimed.has(device.external_id));
-
-    const adopted = free.find((device) => normalized(getParam(device, DEVICE_PARAMS.UID)) === uid);
-    let chosen = adopted || null;
-    if (!chosen) {
-      const legacyId = camera.legacyPlatformId ? deviceIdOf(camera.legacyPlatformId) : null;
-      const candidates = free.filter((device) => {
-        if (device.external_id === legacyId) {
-          return true;
-        }
-        const storedChannel = Number(getParam(device, DEVICE_PARAMS.CHANNEL) ?? DEFAULT_CHANNEL);
-        return (
-          getParam(device, DEVICE_PARAMS.IP) === camera.ip &&
-          storedChannel === camera.channel &&
-          (getParam(device, DEVICE_PARAMS.MODEL) || '') === (camera.model || '') &&
-          !getParam(device, DEVICE_PARAMS.HOST_UID) &&
-          !seenUids.has(normalized(getParam(device, DEVICE_PARAMS.UID)))
-        );
-      });
-      if (candidates.length > 1) {
-        logger.warn(
-          `${candidates.map((device) => `"${device.name}"`).join(', ')} are the same camera (${camera.model || 'Reolink'} at ${camera.ip}). Delete the ones to remove and keep one, then search again: the one kept will be recognized from then on, even after a reboot.`,
-        );
-        return;
-      }
-      [chosen = null] = candidates;
-      if (chosen) {
-        logger.info(
-          `"${chosen.name}" is now recognized by the UID of the Reolink app, which does not change when the camera reboots`,
-        );
-      }
-    }
-    if (chosen) {
-      camera.platformId = parsePlatformId(chosen.external_id);
-      claimed.add(chosen.external_id);
+  // The camera of that UID may be off: it does not have to be in the scan.
+  const isIdentified = (device) => {
+    const uid = normalized(getParam(device, DEVICE_PARAMS.UID));
+    return APP_UID.test(uid) || seenUids.has(uid);
+  };
+  const formerIds = new Set(cameras.map(formerIdOf).filter(Boolean));
+  const leftOut = new Set();
+  waiting.forEach((camera) => {
+    const candidates = ours.filter(
+      (device) =>
+        !claimed.has(device.external_id) &&
+        !formerIds.has(device.external_id) &&
+        !isIdentified(device) &&
+        !getParam(device, DEVICE_PARAMS.HOST_UID) &&
+        getParam(device, DEVICE_PARAMS.IP) === camera.ip &&
+        Number(getParam(device, DEVICE_PARAMS.CHANNEL) ?? DEFAULT_CHANNEL) === camera.channel &&
+        (getParam(device, DEVICE_PARAMS.MODEL) || '') === (camera.model || ''),
+    );
+    if (candidates.length > 1) {
+      const names = candidates.map((device) => device.name);
+      logger.warn(
+        `${names.map((name) => `"${name}"`).join(', ')} match the same camera (${camera.model || 'Reolink'} at ${camera.ip}). It is left out of the Discover tab until only one is left: delete the others, then search again. The one kept will be recognized from then on, even after a reboot.`,
+      );
+      report.duplicates.push({ model: camera.model || 'Reolink', ip: camera.ip, names });
+      leftOut.add(camera);
+    } else if (candidates.length === 1) {
+      adopt(camera, candidates[0]);
     }
   });
 
-  return cameras;
+  return cameras.filter((camera) => !leftOut.has(camera));
 }
 
 /**
@@ -806,13 +846,15 @@ export async function resolveCameras(candidate, config, report = newDiscoveryRep
  * lets the connection test and the integration status say WHY a camera is
  * missing, instead of a generic "no camera found". `apiOff` holds the Reolink
  * devices the network sweep found with HTTP and HTTPS off, `passwordNeeded`
- * the Reolink devices found while no username or password is filled in.
- * @returns {{ unreachable: string[], authRefused: string[], apiOff: string[], passwordNeeded: string[] }} The empty report.
+ * the Reolink devices found while no username or password is filled in,
+ * `duplicates` the cameras left out because several devices of the user match
+ * them (see `adoptKnownDevices`).
+ * @returns {{ unreachable: string[], authRefused: string[], apiOff: string[], passwordNeeded: string[], duplicates: Array<{ model: string, ip: string, names: string[] }> }} The empty report.
  * @example
  * const report = newDiscoveryReport();
  */
 export function newDiscoveryReport() {
-  return { unreachable: [], authRefused: [], apiOff: [], passwordNeeded: [] };
+  return { unreachable: [], authRefused: [], apiOff: [], passwordNeeded: [], duplicates: [] };
 }
 
 /**
@@ -924,6 +966,8 @@ export async function buildDiscoveredDevices(
     adoptKnownDevices(
       gladys,
       perAddress.flat().filter((camera) => camera !== null),
+      gladys.devices || [],
+      report,
     ),
   );
   return resolved.map((camera) => buildDevice(gladys, camera));

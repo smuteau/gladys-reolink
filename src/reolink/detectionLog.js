@@ -103,8 +103,20 @@ export class DetectionLog {
   }
 
   /**
-   * Forget the cameras no longer in Gladys: deleted, live or while the
-   * integration was stopped.
+   * Forget one camera, deleted from Gladys.
+   * @param {string} externalId - The device external id.
+   * @example
+   * log.forget(device.external_id);
+   */
+  forget(externalId) {
+    if (this.cameras.delete(externalId)) {
+      this.scheduleSave();
+    }
+  }
+
+  /**
+   * Forget the cameras no longer in Gladys: deleted while the integration was
+   * stopped.
    * @param {Set<string>} externalIds - The device external ids still in Gladys.
    * @example
    * log.keepOnly(new Set(devices.map((device) => device.external_id)));

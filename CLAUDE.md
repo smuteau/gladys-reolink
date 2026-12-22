@@ -61,7 +61,8 @@ docs/{en,fr,de,es}.md       user documentation, re-hosted by the store
 
 - **Ids and keys are forever**: the device and feature external ids (built by
   `gladys.externalIds`, the platform id is the camera UID, then the MAC, then
-  the address; `<host>-ch<n>` behind a hub that hides the UID), the feature
+  the address; `<host>-ch<n>` behind a hub that hides the UID; a camera already
+  in Gladys keeps the id of its device, see `adoptKnownDevices`), the feature
   suffixes of `FEATURE_SUFFIXES`, and for each feature its `category`, `type`,
   `unit`, `min`, `max`; the PTZ option values (movement codes, preset
   numbers); the device param names; the keys of `config_schema` and of the

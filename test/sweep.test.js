@@ -316,6 +316,7 @@ test('a Reolink swept with HTTP and HTTPS off is reported, never logged into', a
     authRefused: [],
     apiOff: ['192.0.2.119'],
     passwordNeeded: [],
+    duplicates: [],
   });
 });
 
@@ -338,6 +339,7 @@ test('a typed address the sweep found with HTTP and HTTPS off is reported as suc
     authRefused: [],
     apiOff: ['127.0.0.1'],
     passwordNeeded: [],
+    duplicates: [],
   });
 });
 
@@ -355,5 +357,6 @@ test('without a password, the Reolink devices found are named, never logged into
     authRefused: [],
     apiOff: ['192.0.2.43'],
     passwordNeeded: ['192.0.2.42'],
+    duplicates: [],
   });
 });

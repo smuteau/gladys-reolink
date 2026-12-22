@@ -37,6 +37,7 @@ import {
   ALL,
   WIDGETS,
   WIDGET_ACTIONS,
+  OVERVIEW_MAX_CAMERAS,
   WidgetNudger,
   DetectionsBrowser,
   cameraView,
@@ -72,6 +73,7 @@ import {
   apiOff,
   authRefused,
   passwordNeeded,
+  duplicateDevices,
   joinMessages,
   presetList,
   refreshResult,
@@ -122,6 +124,10 @@ const detectionLog = new DetectionLog({ file: '/data/detections.json' });
  * image is replaced at every refresh, these are not. Under /data too.
  */
 const detectionImages = new DetectionImages({ dir: '/data/detection-images' });
+
+/** Removes the images past their age, even when no widget looks at them. */
+const detectionImagesExpiry = setInterval(() => detectionImages.expire(), 60 * 60 * 1000);
+detectionImagesExpiry.unref();
 
 /** Where each detections widget stands: its filter and the detection shown. */
 const detectionsBrowser = new DetectionsBrowser();
@@ -477,6 +483,9 @@ function reportMessages(report) {
   if (report.apiOff.length > 0) {
     parts.push(apiOff(report.apiOff));
   }
+  if (report.duplicates.length > 0) {
+    parts.push(duplicateDevices(report.duplicates));
+  }
   return parts;
 }
 
@@ -507,9 +516,14 @@ let discoveryChain = Promise.resolve();
  * const devices = await discover(newDiscoveryReport());
  */
 function discover(report) {
-  const run = discoveryChain.then(() =>
-    buildDiscoveredDevices(gladys, config, report, discoveryOptions()),
-  );
+  const run = discoveryChain.then(async () => {
+    // Gladys updates the address and the UID of a device at each scan without
+    // telling the SDK: read the devices again, a camera is recognized by them.
+    await gladys
+      .getDevices()
+      .catch((e) => logger.debug(`Reading the devices again failed: ${e.message}`));
+    return buildDiscoveredDevices(gladys, config, report, discoveryOptions());
+  });
   discoveryChain = run.catch(() => {});
   return run;
 }
@@ -546,7 +560,11 @@ async function publishDevices() {
     batteryGuard.trackBatteryCamera(device.external_id);
   });
 
-  if (devices.length > 0) {
+  if (report.duplicates.length > 0) {
+    // The camera answers, so the integration is connected, but it is missing
+    // from the Discover tab: this message is where the user learns why.
+    await gladys.setConnectionStatus(true, joinMessages(...reportMessages(report))).catch(() => {});
+  } else if (devices.length > 0) {
     await gladys.setConnectionStatus(true).catch(() => {});
   } else {
     await gladys.setConnectionStatus(false, noCameraMessage(report)).catch(() => {});
@@ -816,6 +834,10 @@ gladys.onAction('test_connection', async () => {
     const report = newDiscoveryReport();
     const devices = await discover(report);
     if (devices.length === 0) {
+      if (report.duplicates.length > 0) {
+        // It answered: what is missing is a choice of the user, not a camera.
+        return joinMessages(...reportMessages(report));
+      }
       fail(noCameraMessage(report, MESSAGES.testNoAnswer));
     }
 
@@ -1032,9 +1054,7 @@ gladys.onWidgetGet(WIDGETS.CAMERA, async ({ settings, language }) => {
 
 gladys.onWidgetGet(WIDGETS.OVERVIEW, async ({ settings, language }) => {
   widgetLanguage = language || 'en';
-  const views = overviewCameras(await freshDevices(), settings)
-    .map(viewOf)
-    .filter(Boolean);
+  const views = overviewShown(await freshDevices(), settings).map(viewOf);
   return buildOverviewContent(views, widgetLanguage);
 });
 
@@ -1051,6 +1071,22 @@ function overviewCameras(devices, settings) {
   return devices.filter(
     (device) => isCamera(device) && (chosen.length === 0 || chosen.includes(device.external_id)),
   );
+}
+
+/**
+ * The cameras an overview widget lists: the first ones of its setting, as many
+ * as the core shows. Its button captures these only, so that it never wakes a
+ * camera the widget does not show.
+ * @param {object[]} devices - The Gladys devices.
+ * @param {object} settings - The widget settings.
+ * @returns {object[]} The cameras, in the order of the list.
+ * @example
+ * overviewShown(devices, { cameras: [] });
+ */
+function overviewShown(devices, settings) {
+  return overviewCameras(devices, settings)
+    .filter((device) => parsePlatformId(device.external_id))
+    .slice(0, OVERVIEW_MAX_CAMERAS);
 }
 
 gladys.onWidgetGetImage((imageKey) =>
@@ -1079,9 +1115,9 @@ async function detectionsWidget(settings) {
 
 gladys.onWidgetGet(WIDGETS.DETECTIONS, async ({ settings, language }) => {
   widgetLanguage = language || 'en';
-  // The first one shown starts the saving of the images: a user who never
-  // places this widget keeps no picture.
-  await detectionImages.enable();
+  // The images are saved only while this widget is in use: a user who never
+  // places it, or who removed it, keeps no picture.
+  await detectionImages.markShown();
   const { cameras, kinds } = await detectionsWidget(settings);
   return buildDetectionsContent({
     entries: detectionImages.list(),
@@ -1215,7 +1251,7 @@ gladys.onWidgetAction(WIDGETS.OVERVIEW, async (actionKey, params, { settings }) 
   }
   // The cameras the widget shows, captured now as with the configuration
   // button: the interval does not apply, the battery floor does.
-  const cameras = overviewCameras(await freshDevices(), settings);
+  const cameras = overviewShown(await freshDevices(), settings);
   const { published, failures } = await refreshImages(cameras, { force: true });
   const message = refreshResult(published, failures);
   if (failures.length > 0) {
@@ -1271,10 +1307,9 @@ gladys.onDeviceCreated(async (device) => {
 // it. The ones of a camera deleted while the integration was stopped go at the
 // next start (`connected`).
 gladys.onDeviceDeleted(async (device) => {
-  // The SDK already removed it from `gladys.devices`.
-  const present = new Set((gladys.devices || []).map((entry) => entry.external_id));
-  present.delete(device.external_id);
-  detectionLog.keepOnly(present);
+  // This camera only: a list of the devices still there, read right after a
+  // start, could be empty and would take the other cameras with it.
+  detectionLog.forget(device.external_id);
   widgetImages.forget(device.external_id);
   await detectionImages.forget(device.external_id);
   // The widgets no longer list it: read the devices again for them.
@@ -1352,6 +1387,7 @@ gladys.handleShutdown(async (signal) => {
   stopImageRefresh();
   widgetNudger.stop();
   detectionsNudger.stop();
+  clearInterval(detectionImagesExpiry);
   await detectionLog.flush();
   await detectionImages.flush();
   // Hand the sessions back: the camera keeps them open on its side and only

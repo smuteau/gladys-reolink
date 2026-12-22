@@ -53,9 +53,11 @@ User documentation: [English](docs/en.md) · [Français](docs/fr.md) · [Deutsch
   wakes a camera its hub reports as asleep.
 - **Configuration actions**: test the connection (what each camera can do, ONVIF, RTSP), list the PTZ presets,
   refresh every image.
-- **Four languages** for the configuration screen and the action results: English, French, German, Spanish.
-
-The integration declares no dashboard widget of its own: cameras use the camera widget of Gladys.
+- **Dashboard widgets**: **Reolink camera** (image, battery, detection times, spotlight, siren and preset buttons),
+  **Reolink cameras** (a list with the last detection of each camera) and **Reolink detections** (the images of the
+  last detections, kept under `/data`, bounded and removed with their camera). Showing them never wakes a camera.
+- **Four languages** for the configuration screen, the widgets and the action results: English, French, German,
+  Spanish.
 
 ## Architecture
 
@@ -125,7 +127,9 @@ sequenceDiagram
 
 A device carries everything needed to reach its camera in its params (address, port, scheme, channel, capabilities,
 RTSP URL, ONVIF port), so a poll, a command or an image never needs a new discovery. Its external id is built on the
-camera **UID**, then its MAC, then its address: it survives a rename and a DHCP lease change.
+camera **UID**, then its MAC, then its address: it survives a rename and a DHCP lease change. The UID is the one the
+Reolink app shows, not the serial number, which some models change at every reboot; a camera added under its serial
+number keeps its device.
 
 ## Installation
 

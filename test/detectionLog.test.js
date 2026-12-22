@@ -78,3 +78,17 @@ test('the times of a camera no longer in Gladys are forgotten, in the file too',
   assert.deepEqual(log.timesOf('cam-1'), {});
   assert.deepEqual(Object.keys(JSON.parse(await readFile(file, 'utf8')).cameras), ['cam-2']);
 });
+
+test('a deleted camera takes only its own times with it', async (t) => {
+  const file = join(await dataDir(t), 'detections.json');
+  const log = new DetectionLog({ file, now: () => AT, saveDelayMs: 60_000 });
+  log.record('cam-1', 'people');
+  log.record('cam-2', 'motion');
+  await log.flush();
+  log.forget('cam-1');
+  log.forget('cam-unknown');
+  await log.flush();
+  assert.deepEqual(log.timesOf('cam-1'), {});
+  assert.deepEqual(Object.keys(log.timesOf('cam-2')), ['motion']);
+  assert.deepEqual(Object.keys(JSON.parse(await readFile(file, 'utf8')).cameras), ['cam-2']);
+});

@@ -114,18 +114,18 @@ Une caméra endormie derrière un Home Hub n'est pas hors ligne : son hub dit qu
 Trois widgets s'ajoutent au tableau de bord :
 
 - **Caméra Reolink** montre une caméra : sa dernière image, sa batterie, l'heure de ses dernières détections (« en cours » pendant une détection, la date en plus avant aujourd'hui) et ses boutons. **Nouvelle image** prend une image tout de suite ; **Allumer le projecteur** ou **Éteindre le projecteur** suit l'état réel du projecteur ; **Sirène** demande une confirmation avant de la faire sonner, puis devient **Arrêter la sirène** ; **Préréglage** envoie une caméra motorisée vers une de ses positions enregistrées. Chaque bouton n'apparaît que si la caméra a la fonction.
-- **Caméras Reolink** liste les caméras choisies, ou toutes si le champ **Caméras** reste vide (8 au plus) : une vignette, le type de la dernière détection dans un badge de couleur (mouvement en bleu clair, personne en orange, véhicule en bleu, animal en vert, sonnette en rouge) et en dessous son heure, précédée de **Hors ligne** quand la caméra ne répond plus, suivie du niveau de batterie pour une caméra sur batterie. **Rafraîchir les images** capture tout de suite une image de chacune.
+- **Caméras Reolink** liste les caméras choisies, ou toutes si le champ **Caméras** reste vide (8 au plus) : une vignette, le type de la dernière détection dans un badge de couleur (mouvement en bleu clair, personne en orange, véhicule en bleu, animal en vert, sonnette en rouge) et en dessous son heure, précédée de **Hors ligne** quand la caméra ne répond plus, suivie du niveau de batterie pour une caméra sur batterie. **Rafraîchir les images** capture tout de suite une image de chaque caméra de la liste, et d'aucune autre.
 - **Détections Reolink** montre en grand l'image prise au début d'une détection, pour revoir ce qui s'est passé : l'image de la caméra, elle, est remplacée à chaque rafraîchissement (toutes les minutes sur une caméra filaire). Au-dessus, le type, la caméra, l'heure (la date en plus avant aujourd'hui) et sa place parmi les détections affichées. **Plus ancienne** et **Plus récente** passent d'une détection à l'autre. Les lignes **Caméra** et **Type** disent ce qui est affiché, et les boutons du même nom le changent (**Toutes** les caméras du champ **Caméras**, ou une seule ; **Tous** les types, ou un seul). Deux widgets réglés sur les mêmes caméras partagent ce choix et l'image affichée ; réglés sur des caméras différentes, chacun navigue de son côté. Une caméra sur batterie sous le seuil où aucune image n'est prise n'ajoute pas d'image.
 
 Afficher un widget ne réveille jamais une caméra : il montre la dernière image que Gladys a reçue. Seuls les boutons envoient une commande ; une image demandée par un bouton respecte la protection de la batterie, comme le bouton de la configuration. Les heures et les images des détections sont enregistrées dans l'intégration et survivent à un redémarrage ou à une mise à jour ; rien n'est gardé des détections d'avant l'installation de cette version.
 
 #### Les images gardées par le widget Détections Reolink
 
-Ces images peuvent montrer des personnes passées devant vos caméras. Rien n'est gardé tant qu'aucun widget **Détections Reolink** n'a été affiché. Ensuite, l'intégration garde, pour chaque détection, l'image prise à son début, avec la caméra, le type et l'heure, et rien d'autre :
+Ces images peuvent montrer des personnes passées devant vos caméras. Elles ne sont enregistrées que si un widget **Détections Reolink** sert : rien n'est gardé tant qu'aucun n'a été affiché, et l'enregistrement s'arrête après 30 jours sans affichage du widget, par exemple quand vous l'avez retiré du tableau de bord. Il reprend dès qu'un widget est affiché. Tant que l'enregistrement est actif, l'intégration garde, pour chaque détection, l'image prise à son début, avec la caméra, le type et l'heure, et rien d'autre :
 
 - **où** : dans le dossier de données de l'intégration, sur votre Gladys ;
 - **combien** : les 8 dernières images de chaque type pour chaque caméra, pour qu'une suite de mouvements ne chasse pas l'image d'une personne, et 50 Mo au plus pour toutes les caméras ensemble, les plus anciennes partant d'abord ;
-- **combien de temps** : 7 jours au plus ;
+- **combien de temps** : 7 jours au plus, même une fois l'enregistrement arrêté ;
 - **effacement** : les images d'une caméra sont effacées quand vous la supprimez de Gladys, et toutes le sont quand vous désinstallez l'intégration.
 
 ### Caméras motorisées (PTZ)
@@ -192,7 +192,12 @@ Les positions sont lues à la découverte de la caméra. Relancez un scan après
 Le hub ne liste que les caméras qu'il peut joindre à cet instant. Vérifiez que la caméra est alimentée et à portée du hub, puis relancez un scan.
 
 **Une caméra revient comme un nouvel appareil après un redémarrage.**
-Certaines caméras, comme la Video Doorbell PoE, changent de numéro de série à chaque démarrage. L'intégration les reconnaît désormais à l'UID affiché dans l'application Reolink, qui ne change pas. Après la mise à jour de l'intégration, ouvrez **Découverte** et lancez un scan : la caméra déjà ajoutée passe en « Déjà ajouté » et garde son historique, vos scènes et vos widgets. Avant ce scan, Découverte peut encore la proposer comme nouvelle : n'ajoutez rien. Si Gladys a déjà créé plusieurs appareils pour la même caméra, gardez celui que vous voulez conserver, supprimez les autres, puis relancez un scan.
+Certaines caméras, comme la Video Doorbell PoE, changent de numéro de série à chaque démarrage. L'intégration les reconnaît désormais à l'UID affiché dans l'application Reolink, qui ne change pas. Après la mise à jour de l'intégration, ouvrez **Découverte** et lancez un scan : la caméra déjà ajoutée passe en « Déjà ajouté » et garde son historique, vos scènes et vos widgets. Avant ce scan, Découverte peut encore la proposer comme nouvelle : n'ajoutez rien.
+
+Si Gladys a déjà créé plusieurs appareils pour la même caméra, gardez celui que vous voulez conserver, supprimez les autres dans l'onglet **Appareils**, puis relancez un scan.
+
+**Une caméra n'apparaît pas dans Découverte.**
+Ouvrez d'abord l'onglet **Configuration** : un message en haut de la page peut vous dire pourquoi. Une caméra qui correspond à plusieurs de vos appareils attend que vous choisissiez lequel garder : le message donne leurs noms, et la caméra n'est plus proposée d'ici là, pour ne pas créer un appareil de plus. Vos appareils continuent de fonctionner. Une fois les autres supprimés, relancez un scan : l'appareil gardé est reconnu, et le message disparaît. Dans les autres cas, voyez « Si une caméra n'est pas trouvée » plus haut.
 
 **Une caméra sur batterie ajoutée avant la version 1.4.0 n'a pas de fonctionnalité En charge.**
 La fonctionnalité est nouvelle : ouvrez **Découverte**, lancez un scan et **mettez à jour** la caméra. La fonctionnalité est ajoutée ; les autres, leur historique et vos scènes sont conservés.

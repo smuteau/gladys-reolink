@@ -290,6 +290,24 @@ export const CAMERA_NOTES = {
 };
 
 /**
+ * The note of a doorbell that has chimes, in the connection test.
+ * @param {string[]} names - The names of its chimes.
+ * @returns {object} The multi-language note.
+ * @example
+ * chimesNote(['Hall']); // { en: 'chime: Hall', … }
+ */
+export function chimesNote(names) {
+  const list = names.join(', ');
+  const several = names.length > 1;
+  return {
+    en: `${several ? 'chimes' : 'chime'}: ${list}`,
+    fr: `${several ? 'carillons' : 'carillon'} : ${list}`,
+    de: `${several ? 'Türgongs' : 'Türgong'}: ${list}`,
+    es: `${several ? 'timbres' : 'timbre'}: ${list}`,
+  };
+}
+
+/**
  * Build the list of saved PTZ presets.
  * @param {Array<{ name: string, presets: Array<{ id: number, name: string }>|null, error?: string }>} cameras -
  * One entry per camera: its presets, or null with an error when unreadable.

@@ -92,6 +92,7 @@ import {
   widgetDone,
   widgetFailure,
   chimeNotCamera,
+  chimesNote,
 } from './src/messages.js';
 
 const gladys = new GladysIntegration();
@@ -975,8 +976,10 @@ gladys.onAction('test_connection', async () => {
     }
 
     const report = newDiscoveryReport();
-    // A chime is not a camera: it is not counted.
-    const devices = (await discover(report)).filter(isCamera);
+    // A chime is not a camera: it is not counted, but named with its doorbell.
+    const found = await discover(report);
+    const devices = found.filter(isCamera);
+    const chimes = found.filter(isChime);
     if (devices.length === 0) {
       if (report.duplicates.length > 0) {
         // It answered: what is missing is a choice of the user, not a camera.
@@ -991,7 +994,7 @@ gladys.onAction('test_connection', async () => {
     const details = Object.fromEntries(
       ['en', 'fr', 'de', 'es'].map((language) => [
         language,
-        devices.map((device) => describeCamera(device, language)).join(', '),
+        devices.map((device) => describeCamera(device, language, chimes)).join(', '),
       ]),
     );
     // Cameras found, and others that could not be used (a different password,
@@ -1013,11 +1016,12 @@ gladys.onAction('test_connection', async () => {
  * Describe one camera for the connection test.
  * @param {object} device - The device about to be published.
  * @param {string} language - The language of the notes.
+ * @param {object[]} chimes - The chimes found, whichever their doorbell.
  * @returns {string} The name, the capabilities and the notes.
  * @example
- * describeCamera(device, 'fr');
+ * describeCamera(device, 'fr', []);
  */
-function describeCamera(device, language) {
+function describeCamera(device, language, chimes) {
   const notes = [];
   const capabilities = getParam(device, DEVICE_PARAMS.CAPABILITIES);
   if (capabilities) {
@@ -1027,6 +1031,15 @@ function describeCamera(device, language) {
   notes.push(onvif ? CAMERA_NOTES.onvif[language] : CAMERA_NOTES.polled[language]);
   if (getParam(device, DEVICE_PARAMS.RTSP_DISABLED) === '1') {
     notes.push(CAMERA_NOTES.rtspDisabled[language]);
+  }
+  // A chime carries the address and the channel of its doorbell.
+  const own = chimes.filter((chime) =>
+    [DEVICE_PARAMS.IP, DEVICE_PARAMS.CHANNEL].every(
+      (param) => getParam(chime, param) === getParam(device, param),
+    ),
+  );
+  if (own.length > 0) {
+    notes.push(chimesNote(own.map((chime) => chime.name))[language]);
   }
   return `${device.name} (${notes.join('; ')})`;
 }

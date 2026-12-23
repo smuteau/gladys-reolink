@@ -644,11 +644,20 @@ test('Discover offers each chime of a doorbell, and nothing without a chime', as
       ['ext:ext-dev-reolink:chime:1040', 'Landing'],
     ]);
 
-    // The connection test counts the cameras.
-    const ack = await gladys.fake.action('test_connection');
-    assert.equal(ack.success, true, JSON.stringify(ack.error));
-    assert.match(ack.data.message.en, /1 camera\(s\) found — Doorbell/);
-    assert.doesNotMatch(ack.data.message.en, /Hall|Landing/);
+    // The connection test counts the cameras, and names the chimes with theirs.
+    const tested = async () => {
+      const ack = await gladys.fake.action('test_connection');
+      assert.equal(ack.success, true, JSON.stringify(ack.error));
+      return ack.data.message.fr;
+    };
+    const notes = 'doorbell; détections instantanées (ONVIF)';
+    const result = (details) =>
+      `Connexion OK : 1 caméra(s) trouvée(s) — Doorbell (${notes}${details}).`;
+    assert.equal(await tested(), result('; carillons : Hall, Landing'));
+    doorbell.chimes.pop();
+    assert.equal(await tested(), result('; carillon : Hall'));
+    doorbell.chimes = [];
+    assert.equal(await tested(), result(''));
   } finally {
     gladys.fake.config = saved;
     await doorbell.close();

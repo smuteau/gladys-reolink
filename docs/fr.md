@@ -66,6 +66,8 @@ Chaque caméra reçoit **les fonctionnalités qu'elle possède réellement**. L'
 | Mouvement                    | Toutes                                              |
 | Personne / Véhicule / Animal | Modèles avec détection IA                           |
 | Sonnette                     | Sonnettes vidéo                                     |
+| Volume                       | Sonnettes vidéo qui donnent ce réglage              |
+| Son du bouton                | Sonnettes vidéo qui donnent ce réglage              |
 | Batterie                     | Modèles sur batterie et solaires                    |
 | En charge                    | Modèles sur batterie et solaires                    |
 | Projecteur                   | Modèles avec projecteur blanc                       |
@@ -93,6 +95,13 @@ Le bouton de la sonnette apparaît comme une fonctionnalité **Sonnette** : le t
 
 Pour lancer une scène quand quelqu'un sonne, choisissez le déclencheur **« Reolink : appui sur une sonnette »** (voir Déclencheurs de scène). Les scènes déjà faites avec « Si la sonnette sonne » continuent de fonctionner.
 
+Deux réglages concernent le haut-parleur de la sonnette, dehors. Ce sont ceux de la page **Audio** de l'application Reolink :
+
+- **Volume** : de 0 à 100 %. Il vaut pour tout le haut-parleur, **sirène comprise** : à 0, la sirène de la sonnette risque de ne plus s'entendre.
+- **Button sound** : le son que joue la sonnette quand on appuie sur son bouton (« Volume de la sonnerie de porte » dans l'application). Pour une sonnette discrète la nuit, coupez plutôt celui-ci : le volume de la sirène ne change pas, et un appui déclenche toujours vos scènes.
+
+Si votre sonnette était déjà dans Gladys, lancez un scan dans **Découverte**, puis cliquez sur **Mettre à jour** pour les ajouter. Un réglage changé dans l'application Reolink arrive dans Gladys en une minute ; avec une sonnette sur batterie, il n'est relu qu'au démarrage de l'intégration, pour ne pas la réveiller.
+
 ### Une image fraîche dans une scène
 
 L'éditeur de scènes propose **« Reolink : prendre une image fraîche »** : elle prend tout de suite une nouvelle image de la caméra choisie. Placez-la juste avant **« Envoyer une image de caméra »**, par exemple « quand on sonne, prendre une image fraîche de la sonnette et me l'envoyer » : sans elle, l'image envoyée est la dernière prise, qui peut dater de plusieurs minutes. Une caméra sur batterie est réveillée pour l'occasion, sauf si sa batterie est sous le niveau où aucune image n'est prise (voir Protection de la batterie).
@@ -101,7 +110,7 @@ L'éditeur de scènes propose **« Reolink : prendre une image fraîche »** : e
 
 Un carillon Reolink (Reolink Chime) couplé à votre sonnette dans l'application Reolink apparaît dans l'onglet **Découverte** comme un appareil à part, un par carillon. Sans carillon, rien ne s'affiche. Il est commandé à travers la sonnette, qui doit être joignable.
 
-- **Volume** : de 0 (muet) à 4. Pour ne pas être réveillé la nuit, faites deux scènes avec l'action **« Contrôler un appareil »** : « tous les jours à 22 h, volume 0 » et « tous les jours à 6 h, volume 4 ». Le carillon garde son volume jusqu'au prochain réglage. Même muet, un appui déclenche toujours la fonctionnalité **Sonnette** et vos scènes.
+- **Volume** : de 0 à 4. À 0, le carillon n'est pas muet : il n'émet plus qu'un bip. Pour le rendre discret la nuit, faites deux scènes avec l'action **« Contrôler un appareil »** : « tous les jours à 22 h, volume 0 » et « tous les jours à 6 h, volume 4 ». Le carillon garde son volume jusqu'au prochain réglage. Quel que soit le volume, un appui déclenche toujours la fonctionnalité **Sonnette** et vos scènes.
 - **Melody** : choisir une mélodie la joue tout de suite, au volume actuel, par exemple quand la machine à laver a fini. La liste revient ensuite à vide : la même mélodie peut être rejouée. La mélodie jouée quand quelqu'un sonne se règle dans l'application Reolink.
 - **LED** : le voyant du carillon.
 

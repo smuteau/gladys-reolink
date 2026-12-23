@@ -9,7 +9,9 @@ import {
   getFloodlightState,
   getIrLightsState,
   getBattery,
+  getSound,
   ptzStep,
+  setSound,
   isFullDaySchedule,
 } from '../src/reolink/commands.js';
 import { CAMERA_MOVE } from '../src/reolink/constants.js';
@@ -260,6 +262,39 @@ test('an unreadable actuator returns null rather than a wrong state', async () =
   // off while it is on.
   assert.equal(await getFloodlightState(fakeApi({})), null);
   assert.equal(await getIrLightsState(fakeApi({})), null);
+});
+
+test('the sound of a doorbell is read, a setting it does not have being null', async () => {
+  const read = (AudioCfg) => getSound(fakeApi({ GetAudioCfg: { AudioCfg } }));
+  assert.deepEqual(await read({ volume: 85, visitorLoudspeaker: 1 }), {
+    volume: 85,
+    buttonSound: true,
+  });
+  assert.deepEqual(await read({ volume: 0, visitorLoudspeaker: 0 }), {
+    volume: 0,
+    buttonSound: false,
+  });
+  // Never 0 for a volume that cannot be read: it would show a muted doorbell.
+  for (const volume of [undefined, null, '']) {
+    assert.deepEqual(await read({ volume }), { volume: null, buttonSound: null });
+  }
+  await assert.rejects(getSound(fakeApi({})), /REOLINK_GetAudioCfg_REFUSED:-9/);
+});
+
+test('only the sound setting that changes is written', async () => {
+  const api = acceptingApi();
+  await setSound(api, { volume: 0 }, { channel: 2 });
+  await setSound(api, { buttonSound: false });
+  await setSound(api, { buttonSound: true });
+  assert.deepEqual(
+    api.sent.map(({ cmd, param }) => [cmd, param.AudioCfg]),
+    [
+      ['SetAudioCfg', { channel: 2, volume: 0 }],
+      ['SetAudioCfg', { channel: 0, visitorLoudspeaker: 0 }],
+      ['SetAudioCfg', { channel: 0, visitorLoudspeaker: 1 }],
+    ],
+  );
+  await assert.rejects(setSound(refusingApi(-9), { volume: 10 }), /SetAudioCfg_REFUSED:-9/);
 });
 
 test('getBattery reads the block the guard needs', async () => {

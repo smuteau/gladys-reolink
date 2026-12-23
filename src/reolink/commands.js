@@ -279,6 +279,66 @@ export async function getIrLightsState(api, channel = DEFAULT_CHANNEL) {
 }
 
 /**
+ * Read the sound settings of a doorbell out of a `GetAudioCfg` value.
+ * @param {object|null|undefined} value - The value answered.
+ * @returns {{ volume: number|null, buttonSound: boolean|null }} The volume of
+ * its speaker, 0 to 100, and whether it rings when its button is pressed; null
+ * for a setting this doorbell does not have.
+ * @example
+ * parseSound({ AudioCfg: { volume: 85, visitorLoudspeaker: 1 } });
+ */
+export function parseSound(value) {
+  const { volume, visitorLoudspeaker } = value?.AudioCfg ?? {};
+  const level = Number.parseInt(volume, 10);
+  return {
+    volume: Number.isNaN(level) ? null : level,
+    buttonSound: visitorLoudspeaker === undefined ? null : Number(visitorLoudspeaker) === 1,
+  };
+}
+
+/**
+ * Read the sound settings of a doorbell.
+ * @param {object} api - The camera API client.
+ * @param {number} [channel] - The video channel.
+ * @returns {Promise<{ volume: number|null, buttonSound: boolean|null }>} See `parseSound`.
+ * @example
+ * const { volume } = await getSound(api);
+ */
+export async function getSound(api, channel = DEFAULT_CHANNEL) {
+  const [answer] = await api.sendBatch([{ cmd: 'GetAudioCfg', action: 0, param: { channel } }]);
+  const code = errorCodeOf(answer);
+  if (code !== 0) {
+    throw new Error(`REOLINK_GetAudioCfg_REFUSED:${code}`);
+  }
+  return parseSound(answer.value);
+}
+
+/**
+ * Change the sound settings of a doorbell. Only the ones given are written.
+ * @param {object} api - The camera API client.
+ * @param {object} change - What to change.
+ * @param {number} [change.volume] - The volume of its speaker, 0 to 100. The
+ * siren and the voice go through that speaker too.
+ * @param {boolean} [change.buttonSound] - Whether it rings when its button is
+ * pressed.
+ * @param {object} [options] - Extra options.
+ * @param {number} [options.channel] - The video channel.
+ * @returns {Promise<void>} Resolves when the doorbell accepted it.
+ * @example
+ * await setSound(api, { buttonSound: false });
+ */
+export async function setSound(api, { volume, buttonSound }, { channel = DEFAULT_CHANNEL } = {}) {
+  const AudioCfg = { channel };
+  if (volume !== undefined) {
+    AudioCfg.volume = volume;
+  }
+  if (buttonSound !== undefined) {
+    AudioCfg.visitorLoudspeaker = buttonSound ? 1 : 0;
+  }
+  await sendSetting(api, 'SetAudioCfg', { AudioCfg });
+}
+
+/**
  * Read the battery block of a camera.
  * @param {object} api - The camera API client.
  * @param {number} [channel] - The video channel.

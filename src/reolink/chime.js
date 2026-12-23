@@ -120,7 +120,7 @@ export async function readChime(api, id, { channel = DEFAULT_CHANNEL } = {}) {
  * @param {object} api - The API client of the doorbell.
  * @param {number} id - The id of the chime.
  * @param {object} change - What to change.
- * @param {number} [change.volume] - 0 (muted) to 4.
+ * @param {number} [change.volume] - 0 (a single beep) to 4.
  * @param {boolean} [change.led] - Whether the LED is on.
  * @param {object} [options] - Extra options.
  * @param {number} [options.channel] - The video channel of the doorbell.
@@ -148,7 +148,7 @@ export async function setChime(api, id, { volume, led }, { channel = DEFAULT_CHA
 }
 
 /**
- * Play a melody on a chime, at its current volume: a muted one stays silent.
+ * Play a melody on a chime, at its current volume.
  * @param {object} api - The API client of the doorbell.
  * @param {number} id - The id of the chime.
  * @param {string} melody - One of `CHIME_MELODIES`.

@@ -29,7 +29,7 @@ import {
  * @example
  * await sendSetting(api, 'SetIrLights', { IrLights: { channel: 0, state: 'Auto' } });
  */
-async function sendSetting(api, cmd, param) {
+export async function sendSetting(api, cmd, param) {
   const [result] = await api.sendBatch([{ cmd, action: 0, param }]);
   const code = errorCodeOf(result);
   if (code !== 0) {

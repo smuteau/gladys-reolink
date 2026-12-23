@@ -20,6 +20,10 @@
 // A device keeps everything needed to reach it in its params (address, port,
 // scheme, capabilities), so a poll or an `onGetImage` never needs a discovery
 // round again.
+//
+// A Reolink Chime paired with a doorbell becomes a device of its own, with its
+// volume, its melodies and its LED. It is commanded through the doorbell, so
+// its params are those of the doorbell.
 // -----------------------------------------------------------------------------
 
 import {
@@ -29,14 +33,21 @@ import {
   DEVICE_FEATURE_UNITS,
 } from '@gladysassistant/integration-sdk';
 import { ReolinkApi, ReolinkAuthError } from './reolink/api.js';
-import { resolveCapabilities } from './reolink/capabilities.js';
+import { abilityVersion, resolveCapabilities } from './reolink/capabilities.js';
 import { buildRtspUrl, readCodecs, readNetPorts } from './reolink/rtsp.js';
 import { listPresets } from './reolink/commands.js';
+import { listChimes } from './reolink/chime.js';
 import { discoverCameras } from './reolink/discovery.js';
 import { listChannels, isMultiChannelHost } from './reolink/channels.js';
 import { resolveAccount, isConfigured } from './config.js';
 import {
   EXTERNAL_ID_TYPE,
+  CHIME_ID_TYPE,
+  CHIME_ABILITY,
+  CHIME_MELODIES,
+  CHIME_MODEL,
+  CHIME_SUFFIXES,
+  CHIME_VOLUMES,
   DEVICE_PARAMS,
   FEATURE_SUFFIXES,
   CAPABILITIES,
@@ -149,20 +160,55 @@ export function platformIdOf(camera) {
 }
 
 /**
- * Extract the platform id from a device or feature external id.
+ * Extract the platform id of a given type from an external id.
+ * @param {string} externalId - The external id of a device or of a feature.
+ * @param {string} type - The type expected.
+ * @returns {string|null} The platform id, or null when it is of another type.
+ * @example
+ * platformIdOfType('ext:ext-dev-reolink:chime:7:volume', 'chime'); // '7'
+ */
+function platformIdOfType(externalId, type) {
+  // `ext:<selector>:<type>:<platformId>[:<feature>]` — the platform id is the
+  // fourth segment, whether the id points at the device or at one of its features.
+  const parts = String(externalId || '').split(':');
+  if (parts[0] !== 'ext' || parts[2] !== type || !parts[3]) {
+    return null;
+  }
+  return parts[3];
+}
+
+/**
+ * Extract the platform id of a camera from a device or feature external id.
  * @param {string} externalId - The external id.
- * @returns {string|null} The platform id, or null when unparseable.
+ * @returns {string|null} The platform id, or null when it is not a camera's.
  * @example
  * parsePlatformId('ext:ext-dev-reolink:camera:UID1:image'); // 'UID1'
  */
 export function parsePlatformId(externalId) {
-  // `ext:<selector>:<type>:<platformId>[:<feature>]` — the platform id is the
-  // fourth segment, whether the id points at the device or at one of its features.
-  const parts = String(externalId || '').split(':');
-  if (parts[0] !== 'ext' || parts[2] !== EXTERNAL_ID_TYPE || !parts[3]) {
-    return null;
-  }
-  return parts[3];
+  return platformIdOfType(externalId, EXTERNAL_ID_TYPE);
+}
+
+/**
+ * The id of a chime for its doorbell, from its device.
+ * @param {object} device - The Gladys device.
+ * @returns {number|null} The id, or null when the device is not a chime.
+ * @example
+ * chimeIdOf({ external_id: 'ext:ext-dev-reolink:chime:7' }); // 7
+ */
+export function chimeIdOf(device) {
+  const id = platformIdOfType(device?.external_id, CHIME_ID_TYPE);
+  return id === null ? null : Number(id);
+}
+
+/**
+ * Tell a chime from a camera.
+ * @param {object} device - The Gladys device.
+ * @returns {boolean} True for a chime.
+ * @example
+ * isChime(device);
+ */
+export function isChime(device) {
+  return chimeIdOf(device) !== null;
 }
 
 /**
@@ -429,6 +475,130 @@ export function buildDevice(gladys, camera) {
       { name: DEVICE_PARAMS.RTSP_DISABLED, value: camera.rtspEnabled === false ? '1' : '0' },
     ],
   };
+}
+
+/**
+ * Build the Gladys device of one chime.
+ *
+ * Its params say where its DOORBELL is: a chime has no address. Gladys updates
+ * them at each search, as for the cameras.
+ * @param {object} gladys - The SDK instance, which namespaces the ids.
+ * @param {object} chime - `{ id, name }`, from `listChimes`.
+ * @param {object} doorbell - The resolved camera it is paired with.
+ * @returns {object} The device, ready to be published.
+ * @example
+ * buildChimeDevice(gladys, { id: 7, name: 'Hall' }, camera);
+ */
+export function buildChimeDevice(gladys, chime, doorbell) {
+  const ids = gladys.externalIds(CHIME_ID_TYPE, String(chime.id));
+  const setting = {
+    read_only: false,
+    keep_history: false,
+    // The chime is the source of truth: the Reolink app changes it too.
+    has_feedback: true,
+  };
+  const list = (options) => ({
+    category: DEVICE_FEATURE_CATEGORIES.TEXT,
+    type: DEVICE_FEATURE_TYPES.TEXT.SELECT,
+    min: 0,
+    max: 0,
+    supported_options: options.map((option, index) => ({ ...option, sort_order: index })),
+  });
+  return {
+    name: chime.name,
+    external_id: ids.device,
+    model: CHIME_MODEL,
+    // Every read goes through the radio of the doorbell: one on battery is left
+    // asleep, its chime is read at the start and after each command.
+    should_poll: !doorbell.capabilities.includes(CAPABILITIES.BATTERY),
+    poll_frequency: POLL_FREQUENCY_MS,
+    features: [
+      {
+        ...setting,
+        // A list rather than a slider: five levels, 0 leaving a single beep.
+        ...list(CHIME_VOLUMES.map((volume) => ({ value: String(volume), label: String(volume) }))),
+        name: `${chime.name} - Volume`,
+        external_id: ids.feature(CHIME_SUFFIXES.VOLUME),
+      },
+      {
+        ...setting,
+        // Choosing a melody plays it.
+        ...list(Object.entries(CHIME_MELODIES).map(([value, { label }]) => ({ value, label }))),
+        name: `${chime.name} - Melody`,
+        external_id: ids.feature(CHIME_SUFFIXES.MELODY),
+      },
+      {
+        ...setting,
+        name: `${chime.name} - LED`,
+        external_id: ids.feature(CHIME_SUFFIXES.LED),
+        category: DEVICE_FEATURE_CATEGORIES.SWITCH,
+        type: DEVICE_FEATURE_TYPES.SWITCH.BINARY,
+        min: 0,
+        max: 1,
+      },
+    ],
+    params: [
+      { name: DEVICE_PARAMS.IP, value: doorbell.ip || '' },
+      { name: DEVICE_PARAMS.PORT, value: String(doorbell.port || '') },
+      { name: DEVICE_PARAMS.HTTPS, value: doorbell.https ? '1' : '0' },
+      { name: DEVICE_PARAMS.MODEL, value: CHIME_MODEL },
+      { name: DEVICE_PARAMS.CHANNEL, value: String(doorbell.channel ?? DEFAULT_CHANNEL) },
+    ],
+  };
+}
+
+/**
+ * Build the devices of the chimes of every camera found.
+ * @param {object} gladys - The SDK instance.
+ * @param {object[]} cameras - The resolved cameras.
+ * @returns {object[]} The devices, one per chime.
+ * @example
+ * buildChimeDevices(gladys, cameras);
+ */
+export function buildChimeDevices(gladys, cameras) {
+  const devices = new Map();
+  for (const camera of cameras) {
+    for (const chime of camera.chimes ?? []) {
+      // A doorbell found twice, directly and behind its NVR, lists the same
+      // chime twice: one route is enough.
+      if (devices.has(chime.id)) {
+        logger.debug(`The chime "${chime.name}" is also reached through "${camera.name}"`);
+      } else {
+        devices.set(chime.id, buildChimeDevice(gladys, chime, camera));
+      }
+    }
+  }
+  return [...devices.values()];
+}
+
+/**
+ * The chimes paired with a camera.
+ *
+ * Only a camera that can have one is asked. A battery doorbell behind a hub is
+ * not: its chimes are paired with the hub, under commands not handled here.
+ * @param {object} api - The API client of the host.
+ * @param {object} camera - What is known about the camera.
+ * @param {object|null} camera.ability - The `Ability` block of the host.
+ * @param {string[]} camera.capabilities - Its capabilities.
+ * @param {number} camera.channel - Its video channel.
+ * @param {boolean} camera.multiChannel - Whether it is behind a hub or an NVR.
+ * @returns {Promise<{ id: number, name: string }[]>} The chimes, possibly none.
+ * @example
+ * await chimesOf(api, { ability, capabilities, channel: 0, multiChannel: false });
+ */
+async function chimesOf(api, { ability, capabilities, channel, multiChannel }) {
+  const possible =
+    capabilities.includes(CAPABILITIES.DOORBELL) ||
+    abilityVersion(ability, CHIME_ABILITY, channel) > 0;
+  if (!possible || (multiChannel && capabilities.includes(CAPABILITIES.BATTERY))) {
+    return [];
+  }
+  try {
+    return await listChimes(api, channel);
+  } catch (e) {
+    logger.debug(`Listing the chimes of channel ${channel} failed: ${e.message}`);
+    return [];
+  }
 }
 
 /**
@@ -713,6 +883,8 @@ export async function resolveChannel(
       })
     : [];
 
+  const chimes = await chimesOf(api, { ability, capabilities, channel, multiChannel });
+
   const ports = netPorts || {};
   // ONVIF events only for a wired camera reached directly: battery models have
   // no ONVIF server, and behind a hub the events do not say reliably which
@@ -753,6 +925,7 @@ export async function resolveChannel(
     capabilities,
     codecs,
     presets,
+    chimes,
     rtspPort: ports.rtspPort || null,
     rtspEnabled: ports.rtspEnabled !== false,
     onvifPort: onvifUsable ? ports.onvifPort : 0,
@@ -773,6 +946,11 @@ export async function resolveChannel(
   logger.info(
     `"${camera.name}" (${camera.model} at ${camera.ip}${multiChannel ? `, channel ${channel}` : ''}) offers: ${capabilities.join(', ') || 'image and motion only'}`,
   );
+  if (chimes.length > 0) {
+    logger.info(
+      `"${camera.name}" has ${chimes.length} chime(s): ${chimes.map((chime) => `"${chime.name}"`).join(', ')}`,
+    );
+  }
   if (!camera.rtspEnabled) {
     logger.warn(
       `"${camera.name}": the RTSP server is disabled, so the live view will not start. Enable it in the Reolink app (Settings → Network → Advanced → Server settings).`,
@@ -945,7 +1123,8 @@ function reportApiOff(apiOff, candidates, report) {
 }
 
 /**
- * Find every camera and build the devices to publish.
+ * Find every camera and build the devices to publish, those of the chimes
+ * included.
  *
  * The sources are merged rather than chosen between: the scan finds what is
  * reachable by broadcast, the network sweep (when given) every address where a
@@ -1028,7 +1207,10 @@ export async function buildDiscoveredDevices(
       report,
     ),
   );
-  return resolved.map((camera) => buildDevice(gladys, camera));
+  return [
+    ...resolved.map((camera) => buildDevice(gladys, camera)),
+    ...buildChimeDevices(gladys, resolved),
+  ];
 }
 
 /**

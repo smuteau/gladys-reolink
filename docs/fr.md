@@ -97,6 +97,18 @@ Pour lancer une scène quand quelqu'un sonne, choisissez le déclencheur **« Re
 
 L'éditeur de scènes propose **« Reolink : prendre une image fraîche »** : elle prend tout de suite une nouvelle image de la caméra choisie. Placez-la juste avant **« Envoyer une image de caméra »**, par exemple « quand on sonne, prendre une image fraîche de la sonnette et me l'envoyer » : sans elle, l'image envoyée est la dernière prise, qui peut dater de plusieurs minutes. Une caméra sur batterie est réveillée pour l'occasion, sauf si sa batterie est sous le niveau où aucune image n'est prise (voir Protection de la batterie).
 
+### Carillon
+
+Un carillon Reolink (Reolink Chime) couplé à votre sonnette dans l'application Reolink apparaît dans l'onglet **Découverte** comme un appareil à part, un par carillon. Sans carillon, rien ne s'affiche. Il est commandé à travers la sonnette, qui doit être joignable.
+
+- **Volume** : de 0 à 4. À 0, le carillon n'est pas muet : il n'émet plus qu'un bip. Pour le rendre discret la nuit, faites deux scènes avec l'action **« Contrôler un appareil »** : « tous les jours à 22 h, volume 0 » et « tous les jours à 6 h, volume 4 ». Le carillon garde son volume jusqu'au prochain réglage. Quel que soit le volume, un appui déclenche toujours la fonctionnalité **Sonnette** et vos scènes.
+- **Melody** : choisir une mélodie la joue tout de suite, au volume actuel, par exemple quand la machine à laver a fini. La liste revient ensuite à vide : la même mélodie peut être rejouée. La mélodie jouée quand quelqu'un sonne se règle dans l'application Reolink.
+- **LED** : le voyant du carillon.
+
+Un volume changé dans l'application Reolink arrive dans Gladys en une minute. Avec une sonnette sur batterie, il n'est relu qu'au démarrage de l'intégration et après une commande, pour ne pas la réveiller.
+
+Gladys propose tous les appareils de l'intégration là où une caméra est demandée, carillons compris. Un widget réglé sur un carillon le dit ; dans un déclencheur de scène, un carillon ne déclenche rien.
+
 ### Déclencheurs de scène
 
 L'éditeur de scènes propose quatre déclencheurs Reolink. Leur champ **Caméras** laissé vide vaut pour toutes les caméras (toutes les sonnettes pour l'appui sur une sonnette) : une seule scène suffit au lieu d'une par caméra.

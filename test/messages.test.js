@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   MESSAGES,
   CAMERA_NOTES,
+  chimeNotCamera,
+  chimesNote,
   testOk,
   testFailed,
   apiUnreachable,
@@ -43,6 +45,10 @@ test('every user-facing message exists in the four languages of Gladys', () => {
   assertTranslated('refreshResult', refreshResult(1, []));
   assertTranslated('refreshResult', refreshResult(1, ['Garage']));
   assertTranslated('presetList', presetList([{ name: 'Gate', presets: [] }]));
+  for (const names of [['Hall'], ['Hall', 'Landing']]) {
+    assertTranslated('chimesNote', chimesNote(names));
+    assertTranslated('chimeNotCamera', chimeNotCamera(names));
+  }
 });
 
 test('the preset list names each preset with its number', () => {

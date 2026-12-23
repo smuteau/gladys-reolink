@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SessionPool } from '../src/reolink/sessions.js';
 import { normalizeConfig } from '../src/config.js';
-import { fakeDevice } from './helpers/fakeGladys.js';
+import { buildChimeDevice } from '../src/devices.js';
+import { fakeDevice, fakeGladys } from './helpers/fakeGladys.js';
 
 test('the same camera is handed the same client', () => {
   // This is the whole point of the pool: a camera only accepts a handful of
@@ -180,4 +181,33 @@ test('a hub is logged out once, not once per camera behind it', () => {
   pool.reset();
 
   assert.equal(logouts, 1);
+});
+
+test('a chime shares the session of its doorbell, not its description', () => {
+  // Whichever is asked first: the description made for a chime has no
+  // capability, and its doorbell must keep its own.
+  const config = normalizeConfig({ password: 'secret' });
+  const doorbell = fakeDevice({ name: 'Doorbell', capabilities: 'doorbell,ai_people' });
+  const chime = buildChimeDevice(
+    fakeGladys(),
+    { id: 7, name: 'Hall' },
+    { ip: '192.168.1.42', port: 80, https: false, channel: 0, capabilities: [] },
+  );
+  for (const order of [
+    [chime, doorbell],
+    [doorbell, chime],
+  ]) {
+    const pool = new SessionPool();
+    order.forEach((device) => pool.for(device, config));
+    const own = pool.for(doorbell, config);
+    const its = pool.for(chime, config);
+    assert.equal(own.api, its.api, 'one session per address');
+    assert.equal(own.camera.name, 'Doorbell');
+    assert.deepEqual(own.camera.capabilities, ['doorbell', 'ai_people']);
+    assert.equal(its.camera.channel, 0);
+
+    // A failure of either gives both a fresh session.
+    pool.drop(chime);
+    assert.notEqual(pool.for(doorbell, config).api, own.api);
+  }
 });

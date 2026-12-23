@@ -522,3 +522,35 @@ export const CHARGE_STATUS = {
   CHARGE_COMPLETE: 2,
   LOW_POWER: 3,
 };
+
+// --- Chime -------------------------------------------------------------------
+
+/** The `netState` of a paired chime that answers. */
+export const CHIME_ONLINE = 2;
+
+/**
+ * What `DingDongOpt` does, picked by its `option`. Option 1 unpairs the chime:
+ * never sent.
+ */
+export const CHIME_OPTIONS = {
+  READ: 2,
+  WRITE: 3,
+  RING: 4,
+};
+
+/**
+ * The melodies of the chime, with their `musicId`. The names are stored in the
+ * user's scenes: never renamed.
+ */
+export const CHIME_MELODIES = {
+  citybird: 0,
+  originaltune: 1,
+  pianokey: 2,
+  loop: 3,
+  attraction: 4,
+  hophop: 5,
+  goodday: 6,
+  operetta: 7,
+  moonlight: 8,
+  waybackhome: 9,
+};

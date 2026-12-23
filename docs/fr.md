@@ -95,6 +95,13 @@ Le bouton de la sonnette apparaît comme une fonctionnalité **Sonnette** : le t
 
 L'éditeur de scènes propose **« Reolink : prendre une image fraîche »** : elle prend tout de suite une nouvelle image de la caméra choisie. Placez-la juste avant **« Envoyer une image de caméra »**, par exemple « quand on sonne, prendre une image fraîche de la sonnette et me l'envoyer » : sans elle, l'image envoyée est la dernière prise, qui peut dater de plusieurs minutes. Une caméra sur batterie est réveillée pour l'occasion, sauf si sa batterie est sous le niveau où aucune image n'est prise (voir Protection de la batterie).
 
+### Le carillon dans une scène
+
+Si un carillon Reolink (Reolink Chime) est couplé à votre sonnette dans l'application Reolink, l'éditeur de scènes propose deux actions. Choisissez la **sonnette** : le carillon est commandé à travers elle, et s'il y en a plusieurs, tous reçoivent la commande.
+
+- **« Reolink : régler le volume du carillon »** : de « Muet » à 4. Pour ne pas être réveillé la nuit, faites deux scènes, « tous les jours à 22 h, volume Muet » et « tous les jours à 6 h, volume 4 ». Le volume reste tel quel jusqu'au prochain réglage, même après un redémarrage de Gladys. Quand quelqu'un sonne, la fonctionnalité Sonnette et vos scènes se déclenchent toujours.
+- **« Reolink : faire sonner le carillon »** : joue une des dix mélodies, par exemple quand la machine à laver a fini. Le carillon sonne à son volume actuel : s'il est muet, rien ne s'entend.
+
 ### Déclencheurs de scène
 
 L'éditeur de scènes propose trois déclencheurs Reolink. Leur champ **Caméras** laissé vide vaut pour toutes les caméras : une seule scène suffit au lieu d'une par caméra.

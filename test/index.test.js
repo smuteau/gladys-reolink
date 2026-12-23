@@ -19,7 +19,7 @@ import { validateWidgetContent } from '@gladysassistant/integration-sdk';
 import { createFakeGladys } from '@gladysassistant/integration-sdk/testing';
 
 import { buildDevice } from '../src/devices.js';
-import { fakeGladys, fakeApi } from './helpers/fakeGladys.js';
+import { fakeGladys, fakeApi, fakeChimes } from './helpers/fakeGladys.js';
 import { SAMPLE_CAMERAS } from './helpers/samples.js';
 import {
   MESSAGES,
@@ -167,6 +167,55 @@ test('a scene naming a camera no longer in Gladys fails, with nothing captured',
   assert.equal(ack.success, false);
   assert.match(String(ack.error?.message ?? ack.error), /no longer in Gladys/);
   assert.equal(gladys.fake.cameraImages.length, before);
+});
+
+test('a scene mutes the chime of a doorbell, brings it back and rings it', async () => {
+  const doorbell = fakeChimes([
+    { deviceId: 7, deviceName: 'Hall', netState: 2, volLevel: 4, ledState: 1 },
+  ]);
+  const sendBatch = api.sendBatch;
+  api.sendBatch = (commands) => doorbell.sendBatch(commands);
+  try {
+    // Gladys hands over the value of the option picked, a string.
+    for (const volume of ['0', '4']) {
+      const ack = await gladys.fake.sceneAction('set_chime_volume', {
+        camera: device.external_id,
+        volume,
+      });
+      assert.equal(ack.success, true, ack.error);
+      assert.equal(doorbell.chimes[0].volLevel, Number(volume));
+    }
+    // An empty value is no volume: it must not mute the chime.
+    const empty = await gladys.fake.sceneAction('set_chime_volume', {
+      camera: device.external_id,
+      volume: '',
+    });
+    assert.equal(empty.success, false);
+    assert.equal(doorbell.chimes[0].volLevel, 4);
+
+    const ack = await gladys.fake.sceneAction('ring_chime', {
+      camera: device.external_id,
+      melody: 'goodday',
+    });
+    assert.equal(ack.success, true, ack.error);
+    assert.deepEqual(doorbell.rung, [{ id: 7, musicId: 6 }]);
+  } finally {
+    api.sendBatch = sendBatch;
+  }
+});
+
+test('a scene ringing the chime of a camera that has none fails and says why', async () => {
+  const ring = (camera_) =>
+    gladys.fake.sceneAction('ring_chime', { camera: camera_, melody: 'loop' });
+  const failure = (ack) => String(ack.error?.message ?? ack.error);
+
+  const none = await ring(device.external_id);
+  assert.equal(none.success, false);
+  assert.match(failure(none), /Ringing the chime of ".+" failed: .*does not support the Reolink/);
+
+  const gone = await ring('reolink:gone');
+  assert.equal(gone.success, false);
+  assert.match(failure(gone), /no longer in Gladys/);
 });
 
 test('a camera whose presets cannot be read turns the preset list red', async () => {

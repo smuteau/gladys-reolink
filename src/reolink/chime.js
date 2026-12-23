@@ -3,36 +3,35 @@
 // the doorbell.
 //
 // It has no address of its own: it is paired with one doorbell by radio, and
-// every command goes through the HTTP API of that doorbell. Up to five can be
-// paired with the same one, so each command here is sent to all of them.
+// every command goes through the HTTP API of that doorbell, naming the chime by
+// its id. Several can be paired with the same doorbell.
 //
 // The HTTP API guide of Reolink (v8, 2023) does not describe these commands.
 // Their names and shapes are the ones the `reolink_aio` library uses (MIT).
 // -----------------------------------------------------------------------------
 
-import { logger } from '@gladysassistant/integration-sdk';
 import { errorCodeOf } from './api.js';
 import { sendSetting } from './commands.js';
 import {
   API_ERROR_CODES,
   CHIME_MELODIES,
+  CHIME_MODEL,
   CHIME_ONLINE,
   CHIME_OPTIONS,
+  CHIME_VOLUMES,
   DEFAULT_CHANNEL,
 } from './constants.js';
 
 /**
- * Send one reading command, with the error code of a refusal in the message:
- * `api.send` only answers `null`.
- * @param {object} api - The API client of the doorbell.
+ * The `value` of one answer, or a failure carrying the error code: `api.send`
+ * only answers `null`.
  * @param {string} cmd - The command name.
- * @param {object} param - Its parameters.
- * @returns {Promise<object>} The `value` of the answer.
+ * @param {object} result - Its answer, from `sendBatch`.
+ * @returns {object} The `value` of the answer.
  * @example
- * await read(api, 'GetDingDongList', { channel: 0 });
+ * valueOf('GetDingDongList', result);
  */
-async function read(api, cmd, param) {
-  const [result] = await api.sendBatch([{ cmd, action: 0, param }]);
+function valueOf(cmd, result) {
   const code = errorCodeOf(result);
   if (code === API_ERROR_CODES.ABILITY_ERROR) {
     throw new Error('this camera does not support the Reolink Chime');
@@ -43,125 +42,129 @@ async function read(api, cmd, param) {
   return result?.value ?? {};
 }
 
+const listCommand = (channel) => ({ cmd: 'GetDingDongList', action: 0, param: { channel } });
+
+const pairedOf = (value) => value?.DingDongList?.pairedlist ?? [];
+
 /**
- * List the chimes paired with a doorbell that can receive a command.
+ * Refuse a command to a chime its doorbell says is out of its socket.
  *
- * A chime out of its socket stays paired: it is left out, unless it is the only
- * one, where saying so beats a command nobody hears.
- * @param {object} api - The API client of the doorbell.
- * @param {number} channel - Its video channel.
- * @returns {Promise<{ id: number, name: string }[]>} The chimes, one at least.
+ * One missing from the list is given its chance: some firmwares answer an empty
+ * list for a while, although the chimes work.
+ * @param {object} listed - The answer to `GetDingDongList`, from `sendBatch`.
+ * @param {number} id - The id of the chime.
+ * @returns {void}
  * @example
- * const chimes = await onlineChimes(api, 0);
+ * checkPluggedIn(listed, 7);
  */
-async function onlineChimes(api, channel) {
-  const value = await read(api, 'GetDingDongList', { channel });
-  const paired = (value.DingDongList?.pairedlist ?? []).map((chime) => ({
-    id: Number(chime.deviceId),
-    name: String(chime.deviceName || 'Reolink Chime'),
-    online: chime.netState === undefined || Number(chime.netState) === CHIME_ONLINE,
-  }));
-  if (paired.length === 0) {
-    throw new Error('no chime is paired with this camera');
+function checkPluggedIn(listed, id) {
+  const chime = pairedOf(listed?.value).find((entry) => Number(entry.deviceId) === id);
+  if (chime?.netState !== undefined && Number(chime.netState) !== CHIME_ONLINE) {
+    throw new Error('the chime does not answer: is it plugged in?');
   }
-  const online = paired.filter((chime) => chime.online);
-  if (online.length === 0) {
-    throw new Error('its chime does not answer: is it plugged in?');
-  }
-  for (const chime of paired.filter((entry) => !entry.online)) {
-    logger.warn(`The chime "${chime.name}" does not answer: it is left out`);
-  }
-  return online;
 }
 
 /**
- * Run a command on every chime of a doorbell. One that fails does not keep the
- * others from receiving it, but is still reported.
+ * List the chimes paired with a doorbell, those out of their socket included:
+ * they stay paired.
  * @param {object} api - The API client of the doorbell.
- * @param {number} channel - Its video channel.
- * @param {(chime: { id: number, name: string }) => Promise<void>} run - The command.
- * @returns {Promise<string[]>} The names of the chimes.
+ * @param {number} [channel] - Its video channel.
+ * @returns {Promise<{ id: number, name: string }[]>} The chimes, possibly none.
  * @example
- * await onEveryChime(api, 0, (chime) => ring(chime));
+ * const chimes = await listChimes(api, 0);
  */
-async function onEveryChime(api, channel, run) {
-  const chimes = await onlineChimes(api, channel);
-  const failures = [];
-  // One after the other: they share the radio of the doorbell.
-  for (const chime of chimes) {
-    try {
-      await run(chime);
-    } catch (e) {
-      failures.push(`"${chime.name}": ${e.message}`);
-    }
-  }
-  if (failures.length > 0) {
-    throw new Error(failures.join(', '));
-  }
-  return chimes.map((chime) => chime.name);
+export async function listChimes(api, channel = DEFAULT_CHANNEL) {
+  const [result] = await api.sendBatch([listCommand(channel)]);
+  return pairedOf(valueOf('GetDingDongList', result))
+    .map((chime) => ({
+      id: Number(chime.deviceId ?? NaN),
+      name: String(chime.deviceName || CHIME_MODEL),
+    }))
+    .filter((chime) => Number.isInteger(chime.id) && chime.id >= 0);
 }
 
 /**
- * Play a melody on the chimes of a doorbell, at their current volume.
+ * Read the settings of a chime.
  * @param {object} api - The API client of the doorbell.
+ * @param {number} id - The id of the chime.
+ * @param {object} [options] - Extra options.
+ * @param {number} [options.channel] - The video channel of the doorbell.
+ * @returns {Promise<{ name: string, volume: number, led: boolean }>} The settings.
+ * @example
+ * const { volume } = await readChime(api, 7);
+ */
+export async function readChime(api, id, { channel = DEFAULT_CHANNEL } = {}) {
+  const [listed, read] = await api.sendBatch([
+    listCommand(channel),
+    {
+      cmd: 'DingDongOpt',
+      action: 0,
+      param: { DingDong: { channel, id, option: CHIME_OPTIONS.READ } },
+    },
+  ]);
+  checkPluggedIn(listed, id);
+  const current = valueOf('DingDongOpt', read).DingDong;
+  const volume = Number(current?.volLevel ?? NaN);
+  // The three are written together: one missing would be lost at the next write.
+  if (current?.name === undefined || current.ledState === undefined || Number.isNaN(volume)) {
+    throw new Error('REOLINK_CHIME_UNREADABLE');
+  }
+  return { name: current.name, volume, led: Number(current.ledState) === 1 };
+}
+
+/**
+ * Change the volume of a chime, or its status LED.
+ *
+ * The command writes the name, the volume and the LED together: they are read
+ * first, and what was not asked for is written back as it is.
+ * @param {object} api - The API client of the doorbell.
+ * @param {number} id - The id of the chime.
+ * @param {object} change - What to change.
+ * @param {number} [change.volume] - 0 (muted) to 4.
+ * @param {boolean} [change.led] - Whether the LED is on.
+ * @param {object} [options] - Extra options.
+ * @param {number} [options.channel] - The video channel of the doorbell.
+ * @returns {Promise<{ name: string, volume: number, led: boolean }>} The settings now.
+ * @example
+ * await setChime(api, 7, { volume: 0 });
+ */
+export async function setChime(api, id, { volume, led }, { channel = DEFAULT_CHANNEL } = {}) {
+  if (volume !== undefined && !CHIME_VOLUMES.includes(volume)) {
+    throw new Error(`REOLINK_CHIME_VOLUME_OUT_OF_RANGE:${volume}`);
+  }
+  const current = await readChime(api, id, { channel });
+  const next = { ...current, volume: volume ?? current.volume, led: led ?? current.led };
+  await sendSetting(api, 'DingDongOpt', {
+    DingDong: {
+      channel,
+      id,
+      option: CHIME_OPTIONS.WRITE,
+      name: next.name,
+      volLevel: next.volume,
+      ledState: next.led ? 1 : 0,
+    },
+  });
+  return next;
+}
+
+/**
+ * Play a melody on a chime, at its current volume: a muted one stays silent.
+ * @param {object} api - The API client of the doorbell.
+ * @param {number} id - The id of the chime.
  * @param {string} melody - One of `CHIME_MELODIES`.
  * @param {object} [options] - Extra options.
- * @param {number} [options.channel] - The video channel.
- * @returns {Promise<string[]>} The names of the chimes that ring.
+ * @param {number} [options.channel] - The video channel of the doorbell.
+ * @returns {Promise<void>} Resolves once the chime accepted it.
  * @example
- * await ringChime(api, 'originaltune');
+ * await ringChime(api, 7, 'originaltune');
  */
-export async function ringChime(api, melody, { channel = DEFAULT_CHANNEL } = {}) {
+export async function ringChime(api, id, melody, { channel = DEFAULT_CHANNEL } = {}) {
   if (!Object.hasOwn(CHIME_MELODIES, melody)) {
     throw new Error(`REOLINK_CHIME_UNKNOWN_MELODY:${melody}`);
   }
-  return onEveryChime(api, channel, (chime) =>
-    sendSetting(api, 'DingDongOpt', {
-      DingDong: {
-        channel,
-        id: chime.id,
-        option: CHIME_OPTIONS.RING,
-        musicId: CHIME_MELODIES[melody],
-      },
-    }),
-  );
-}
-
-/**
- * Set the volume of the chimes of a doorbell.
- *
- * The command writes the name and the status LED along with the volume, so both
- * are read first and written back as they are: they belong to the user.
- * @param {object} api - The API client of the doorbell.
- * @param {number} volume - 0 (muted) to 4.
- * @param {object} [options] - Extra options.
- * @param {number} [options.channel] - The video channel.
- * @returns {Promise<string[]>} The names of the chimes.
- * @example
- * await setChimeVolume(api, 0);
- */
-export async function setChimeVolume(api, volume, { channel = DEFAULT_CHANNEL } = {}) {
-  if (!Number.isInteger(volume) || volume < 0 || volume > 4) {
-    throw new Error(`REOLINK_CHIME_VOLUME_OUT_OF_RANGE:${volume}`);
-  }
-  return onEveryChime(api, channel, async (chime) => {
-    const { DingDong: current } = await read(api, 'DingDongOpt', {
-      DingDong: { channel, id: chime.id, option: CHIME_OPTIONS.READ },
-    });
-    // Without them the write would rename the chime or switch its LED.
-    if (current?.name === undefined || current?.ledState === undefined) {
-      throw new Error('REOLINK_CHIME_UNREADABLE');
-    }
-    await sendSetting(api, 'DingDongOpt', {
-      DingDong: {
-        channel,
-        id: chime.id,
-        option: CHIME_OPTIONS.WRITE,
-        name: current.name,
-        volLevel: volume,
-        ledState: current.ledState,
-      },
-    });
-    logger.info(`Chime "${chime.name}": volume ${current.volLevel} -> ${volume}`);
+  const [listed] = await api.sendBatch([listCommand(channel)]);
+  checkPluggedIn(listed, id);
+  await sendSetting(api, 'DingDongOpt', {
+    DingDong: { channel, id, option: CHIME_OPTIONS.RING, musicId: CHIME_MELODIES[melody].id },
   });
 }

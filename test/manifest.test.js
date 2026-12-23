@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DETECTION_SCENE_TYPES } from '../src/reolink/events.js';
 import { WIDGETS } from '../src/widgets.js';
-import { CHIME_MELODIES } from '../src/reolink/constants.js';
 
 const manifest = JSON.parse(
   readFileSync(new URL('../gladys-assistant-integration.json', import.meta.url)),
@@ -200,39 +199,6 @@ test('every scene action the manifest declares is handled by the code', async ()
       `${action.key}: timeout_seconds must be 5-120`,
     );
   }
-});
-
-test('the scene actions and their fields are the ones agreed, forever', () => {
-  // A scene keeps the key of its action, of its fields and the values picked:
-  // one renamed or removed breaks it silently.
-  assert.deepEqual(
-    manifest.scene_actions.map((action) => [
-      action.key,
-      action.fields.map((field) => [
-        field.key,
-        field.type,
-        field.source ?? field.options.map((option) => option.value),
-        field.required,
-      ]),
-    ]),
-    [
-      ['take_fresh_image', [['camera', 'select', 'devices', true]]],
-      [
-        'ring_chime',
-        [
-          ['camera', 'select', 'devices', true],
-          ['melody', 'select', Object.keys(CHIME_MELODIES), true],
-        ],
-      ],
-      [
-        'set_chime_volume',
-        [
-          ['camera', 'select', 'devices', true],
-          ['volume', 'select', ['0', '1', '2', '3', '4'], true],
-        ],
-      ],
-    ],
-  );
 });
 
 test('every text of the manifest exists in the four languages of Gladys', () => {

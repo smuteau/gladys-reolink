@@ -183,11 +183,12 @@ export function fakeApi(answers = {}) {
  * @param {object[]} chimes - `{ deviceId, deviceName, netState, volLevel, ledState }`.
  * @param {object} [options] - How it misbehaves.
  * @param {number[]} [options.refuses] - The ids of the chimes that refuse a command.
+ * @param {boolean} [options.listed] - False for an empty list, with chimes that work.
  * @returns {object} The fake client: `chimes` is their state, `rung` what was played.
  * @example
  * const api = fakeChimes([{ deviceId: 7, deviceName: 'Hall', netState: 2, volLevel: 4, ledState: 1 }]);
  */
-export function fakeChimes(chimes, { refuses = [] } = {}) {
+export function fakeChimes(chimes, { refuses = [], listed = true } = {}) {
   const refused = (cmd, rspCode) => ({ cmd, code: 1, error: { rspCode } });
   return {
     chimes,
@@ -199,7 +200,7 @@ export function fakeChimes(chimes, { refuses = [] } = {}) {
       this.sent.push(...commands);
       return commands.map(({ cmd, param }) => {
         if (cmd === 'GetDingDongList') {
-          const pairedlist = chimes.map(({ deviceId, deviceName, netState }) => ({
+          const pairedlist = (listed ? chimes : []).map(({ deviceId, deviceName, netState }) => ({
             deviceId,
             deviceName,
             netState,

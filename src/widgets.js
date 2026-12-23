@@ -17,7 +17,7 @@ import { WIDGET_COLORS } from '@gladysassistant/integration-sdk';
 import { cameraIds, parsePlatformId } from './devices.js';
 import { FEATURE_SUFFIXES } from './reolink/constants.js';
 import { DETECTION_KINDS } from './reolink/events.js';
-import { WIDGET_TEXTS, widgetPosition } from './messages.js';
+import { WIDGET_TEXTS, chimeNotCamera, widgetPosition } from './messages.js';
 
 /** The widget keys, as declared in the manifest. Forever. */
 export const WIDGETS = { CAMERA: 'camera', OVERVIEW: 'overview', DETECTIONS: 'detections' };
@@ -139,6 +139,44 @@ export const KIND_COLORS = {
  */
 function formatPercent(level, language) {
   return language === 'en' ? `${level}%` : `${level}\u202f%`;
+}
+
+/**
+ * The content of a widget set to nothing but chimes: say what is wrong rather
+ * than show no camera.
+ * @param {string[]} chimes - The names of the chimes chosen.
+ * @param {string} language - The user's language.
+ * @returns {object} The widget content.
+ * @example
+ * buildChimeContent(['Hall'], 'fr');
+ */
+export function buildChimeContent(chimes, language) {
+  const why = clip(pick(chimeNotCamera(chimes), language), 200);
+  const text = `${why} ${pick(WIDGET_TEXTS.chooseCamera, language)}`;
+  return {
+    ttl_seconds: WIDGET_TTL_SECONDS,
+    components: [{ type: 'text', variant: 'body', text }],
+  };
+}
+
+/**
+ * Add under a content the chimes chosen along with its cameras.
+ * @param {object} content - The content of the cameras.
+ * @param {string[]} chimes - The names of the chimes chosen, possibly none.
+ * @param {string} language - The user's language.
+ * @returns {object} The content.
+ * @example
+ * withChimeNote(buildOverviewContent(views, 'fr'), ['Hall'], 'fr');
+ */
+export function withChimeNote(content, chimes, language) {
+  if (chimes.length === 0) {
+    return content;
+  }
+  const text = clip(pick(chimeNotCamera(chimes), language), 80);
+  return {
+    ...content,
+    components: [...content.components, { type: 'text', variant: 'caption', text }],
+  };
 }
 
 /**

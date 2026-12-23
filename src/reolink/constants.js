@@ -14,6 +14,12 @@
  */
 export const EXTERNAL_ID_TYPE = 'camera';
 
+/**
+ * The `type` segment of the chimes. Not `camera`: everything that watches,
+ * captures or lists the cameras goes by that segment, and skips a chime.
+ */
+export const CHIME_ID_TYPE = 'chime';
+
 // --- Local HTTP API ----------------------------------------------------------
 
 /** Path of the CGI endpoint, identical on every model and firmware. */
@@ -538,19 +544,35 @@ export const CHIME_OPTIONS = {
   RING: 4,
 };
 
+/** The ability a doorbell that handles chimes announces in `GetAbility`. */
+export const CHIME_ABILITY = 'supportDingDongCtrl';
+
+/** The model shown for a chime: it announces none. */
+export const CHIME_MODEL = 'Reolink Chime';
+
+/** Suffixes of the chime feature external ids: stored by Gladys, never renamed. */
+export const CHIME_SUFFIXES = {
+  VOLUME: 'volume',
+  MELODY: 'melody',
+  LED: 'led',
+};
+
+/** The volumes of a chime, 0 being muted. */
+export const CHIME_VOLUMES = [0, 1, 2, 3, 4];
+
 /**
- * The melodies of the chime, with their `musicId`. The names are stored in the
- * user's scenes: never renamed.
+ * The melodies of the chime, with their `musicId` and their name in the Reolink
+ * app. The keys are stored in the user's scenes: never renamed.
  */
 export const CHIME_MELODIES = {
-  citybird: 0,
-  originaltune: 1,
-  pianokey: 2,
-  loop: 3,
-  attraction: 4,
-  hophop: 5,
-  goodday: 6,
-  operetta: 7,
-  moonlight: 8,
-  waybackhome: 9,
+  citybird: { id: 0, label: 'City Bird' },
+  originaltune: { id: 1, label: 'Original Tune' },
+  pianokey: { id: 2, label: 'Piano Key' },
+  loop: { id: 3, label: 'Loop' },
+  attraction: { id: 4, label: 'Attraction' },
+  hophop: { id: 5, label: 'Hop Hop' },
+  goodday: { id: 6, label: 'Good Day' },
+  operetta: { id: 7, label: 'Operetta' },
+  moonlight: { id: 8, label: 'Moonlight' },
+  waybackhome: { id: 9, label: 'Way Back Home' },
 };

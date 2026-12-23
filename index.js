@@ -26,6 +26,8 @@ import {
   getParam,
   cameraIds,
   parsePlatformId,
+  chimeIdOf,
+  isChime,
 } from './src/devices.js';
 import { captureImage, reencode } from './src/reolink/snapshot.js';
 import { EventWatcher, DETECTION_KINDS } from './src/reolink/events.js';
@@ -44,6 +46,8 @@ import {
   buildCameraContent,
   buildOverviewContent,
   buildDetectionsContent,
+  buildChimeContent,
+  withChimeNote,
   matchingDetections,
   browseDetections,
   isCamera,
@@ -61,7 +65,14 @@ import {
   listPresets,
   ptzStep,
 } from './src/reolink/commands.js';
-import { CAPABILITIES, FEATURE_SUFFIXES, DEVICE_PARAMS } from './src/reolink/constants.js';
+import { readChime, ringChime, setChime } from './src/reolink/chime.js';
+import {
+  CAPABILITIES,
+  CHIME_SUFFIXES,
+  CHIME_VOLUMES,
+  FEATURE_SUFFIXES,
+  DEVICE_PARAMS,
+} from './src/reolink/constants.js';
 import {
   MESSAGES,
   CAMERA_NOTES,
@@ -80,6 +91,8 @@ import {
   WIDGET_TEXTS,
   widgetDone,
   widgetFailure,
+  chimeNotCamera,
+  chimesNote,
 } from './src/messages.js';
 
 const gladys = new GladysIntegration();
@@ -593,16 +606,20 @@ gladys.onGetImage(async (device) => {
 
 // --- Actuators: the user flips a switch on the dashboard ---------------------
 gladys.onSetValue(async (device, feature, value) => {
-  const client = sessions.for(device, config);
-  if (!client) {
-    throw new Error('REOLINK_CAMERA_ADDRESS_UNKNOWN');
-  }
-
-  const on = Number(value) === 1;
   // The feature id ends with the suffix that says what it drives.
   const suffix = String(feature.external_id || '')
     .split(':')
     .pop();
+  if (isChime(device)) {
+    await commandChime(device, suffix, value);
+    return;
+  }
+
+  const client = sessions.for(device, config);
+  if (!client) {
+    throw new Error('REOLINK_CAMERA_ADDRESS_UNKNOWN');
+  }
+  const on = Number(value) === 1;
 
   try {
     switch (suffix) {
@@ -663,11 +680,138 @@ gladys.onSetValue(async (device, feature, value) => {
   }
 });
 
+// --- The chime of a doorbell --------------------------------------------------
+
+/** The last command or read of each chime, by device: the next one waits for it. */
+const chimeTurns = new Map();
+
+/**
+ * Run the commands and the reads of a chime one at a time.
+ *
+ * Its volume and its LED are written together: two changes at once would undo
+ * each other, and a poll read before a change would publish the former value.
+ * @param {object} device - The chime.
+ * @param {() => Promise<void>} run - What to do with it.
+ * @returns {Promise<void>} Resolves, or fails, as `run` does.
+ * @example
+ * await inChimeTurn(device, async () => { ... });
+ */
+function inChimeTurn(device, run) {
+  const previous = chimeTurns.get(device.external_id) ?? Promise.resolve();
+  const turn = previous.then(run);
+  chimeTurns.set(
+    device.external_id,
+    turn.catch(() => {}),
+  );
+  return turn;
+}
+
+/**
+ * Publish the volume and the LED of a chime, when they changed.
+ * @param {object} device - The chime.
+ * @param {{ volume: number, led: boolean }} settings - Its settings.
+ * @returns {Promise<void>} Resolves once published.
+ * @example
+ * await publishChimeSettings(device, { volume: 0, led: true });
+ */
+async function publishChimeSettings(device, { volume, led }) {
+  const featureId = (suffix) => `${device.external_id}:${suffix}`;
+  await gladys
+    .publishChangedStates([
+      { device_feature_external_id: featureId(CHIME_SUFFIXES.VOLUME), text: String(volume) },
+      { device_feature_external_id: featureId(CHIME_SUFFIXES.LED), state: led ? 1 : 0 },
+    ])
+    .catch((e) => logger.debug(`Publishing the chime "${device.name}" failed: ${e.message}`));
+}
+
+/**
+ * Read a chime and publish what it says. One that does not answer keeps the
+ * last values: nothing else is known about it.
+ * @param {object} device - The chime.
+ * @returns {Promise<void>} Resolves once done, whatever happened.
+ * @example
+ * await refreshChime(device);
+ */
+async function refreshChime(device) {
+  await inChimeTurn(device, async () => {
+    const client = sessions.for(device, config);
+    if (client) {
+      const { channel } = client.camera;
+      await publishChimeSettings(
+        device,
+        await readChime(client.api, chimeIdOf(device), { channel }),
+      );
+    }
+  }).catch((e) => logger.debug(`Reading the chime "${device.name}" failed: ${e.message}`));
+}
+
+/**
+ * Run the command of a chime feature.
+ * @param {object} device - The chime.
+ * @param {string} suffix - The feature, one of `CHIME_SUFFIXES`.
+ * @param {string|number} value - The value Gladys sent.
+ * @returns {Promise<void>} Resolves once the chime accepted it.
+ * @example
+ * await commandChime(device, 'volume', '0');
+ */
+async function commandChime(device, suffix, value) {
+  const id = chimeIdOf(device);
+  await inChimeTurn(device, async () => {
+    try {
+      // Now rather than before the turn: the previous command may have failed,
+      // and dropped the session.
+      const client = sessions.for(device, config);
+      if (!client) {
+        throw new Error('REOLINK_CAMERA_ADDRESS_UNKNOWN');
+      }
+      const options = { channel: client.camera.channel };
+      switch (suffix) {
+        case CHIME_SUFFIXES.VOLUME: {
+          // Compared as texts: `Number('')` is 0, and would mute the chime.
+          const volume = CHIME_VOLUMES.find((level) => String(level) === String(value));
+          if (volume === undefined) {
+            throw new Error(`"${value}" is not a volume, from 0 (muted) to 4`);
+          }
+          await publishChimeSettings(device, await setChime(client.api, id, { volume }, options));
+          break;
+        }
+        case CHIME_SUFFIXES.LED:
+          await publishChimeSettings(
+            device,
+            await setChime(client.api, id, { led: Number(value) === 1 }, options),
+          );
+          break;
+        case CHIME_SUFFIXES.MELODY:
+          await ringChime(client.api, id, String(value), options);
+          // Back to no choice: a list sends nothing when the melody it already
+          // shows is picked again.
+          await gladys
+            .publishState(`${device.external_id}:${CHIME_SUFFIXES.MELODY}`, { text: '' })
+            .catch((e) => logger.debug(`Resetting the melody failed: ${e.message}`));
+          break;
+        default:
+          logger.debug(`Nothing to do for the chime feature "${suffix}"`);
+          return;
+      }
+      logger.info(`"${device.name}": ${suffix} set to ${value}`);
+    } catch (e) {
+      // The session may be what failed: the next command opens a fresh one.
+      sessions.drop(device);
+      logger.warn(`"${device.name}": setting ${suffix} to ${value} failed: ${e.message}`);
+      throw e;
+    }
+  });
+}
+
 // --- Polling: Gladys asks to refresh a device --------------------------------
 // The image itself is pulled by `onGetImage`, so a poll is the moment to push
 // what the widget does not ask for: the image, the actuator states and the
 // detections the event loop may have missed.
 gladys.onPoll(async (device) => {
+  if (isChime(device) && isConfigured(config)) {
+    await refreshChime(device);
+    return;
+  }
   if (!parsePlatformId(device.external_id) || !isConfigured(config)) {
     return;
   }
@@ -832,7 +976,10 @@ gladys.onAction('test_connection', async () => {
     }
 
     const report = newDiscoveryReport();
-    const devices = await discover(report);
+    // A chime is not a camera: it is not counted, but named with its doorbell.
+    const found = await discover(report);
+    const devices = found.filter(isCamera);
+    const chimes = found.filter(isChime);
     if (devices.length === 0) {
       if (report.duplicates.length > 0) {
         // It answered: what is missing is a choice of the user, not a camera.
@@ -847,7 +994,7 @@ gladys.onAction('test_connection', async () => {
     const details = Object.fromEntries(
       ['en', 'fr', 'de', 'es'].map((language) => [
         language,
-        devices.map((device) => describeCamera(device, language)).join(', '),
+        devices.map((device) => describeCamera(device, language, chimes)).join(', '),
       ]),
     );
     // Cameras found, and others that could not be used (a different password,
@@ -869,11 +1016,12 @@ gladys.onAction('test_connection', async () => {
  * Describe one camera for the connection test.
  * @param {object} device - The device about to be published.
  * @param {string} language - The language of the notes.
+ * @param {object[]} chimes - The chimes found, whichever their doorbell.
  * @returns {string} The name, the capabilities and the notes.
  * @example
- * describeCamera(device, 'fr');
+ * describeCamera(device, 'fr', []);
  */
-function describeCamera(device, language) {
+function describeCamera(device, language, chimes) {
   const notes = [];
   const capabilities = getParam(device, DEVICE_PARAMS.CAPABILITIES);
   if (capabilities) {
@@ -883,6 +1031,15 @@ function describeCamera(device, language) {
   notes.push(onvif ? CAMERA_NOTES.onvif[language] : CAMERA_NOTES.polled[language]);
   if (getParam(device, DEVICE_PARAMS.RTSP_DISABLED) === '1') {
     notes.push(CAMERA_NOTES.rtspDisabled[language]);
+  }
+  // A chime carries the address and the channel of its doorbell.
+  const own = chimes.filter((chime) =>
+    [DEVICE_PARAMS.IP, DEVICE_PARAMS.CHANNEL].every(
+      (param) => getParam(chime, param) === getParam(device, param),
+    ),
+  );
+  if (own.length > 0) {
+    notes.push(chimesNote(own.map((chime) => chime.name))[language]);
   }
   return `${device.name} (${notes.join('; ')})`;
 }
@@ -959,6 +1116,11 @@ gladys.onSceneAction('take_fresh_image', async (fields) => {
   const device = devices.find((entry) => entry.external_id === fields.camera);
   if (!device) {
     throw new Error(`The camera "${fields.camera}" is no longer in Gladys`);
+  }
+  if (isChime(device)) {
+    const message = `${chimeNotCamera([device.name]).en} Choose a camera in the scene action "take a fresh image"`;
+    logger.warn(message);
+    throw new Error(message);
   }
   if (!(device.features || []).some((feature) => feature.category === 'camera')) {
     throw new Error(`"${device.name}" has no camera image`);
@@ -1039,6 +1201,9 @@ function viewOf(device) {
 async function widgetCamera(settings) {
   const devices = await freshDevices();
   const device = devices.find((entry) => entry.external_id === settings?.camera);
+  if (device && isChime(device)) {
+    throw new Error(pick(chimeNotCamera([device.name]), widgetLanguage));
+  }
   if (!device || !isCamera(device)) {
     throw new Error(pick(WIDGET_TEXTS.cameraGone, widgetLanguage));
   }
@@ -1049,13 +1214,21 @@ gladys.onWidgetGet(WIDGETS.CAMERA, async ({ settings, language }) => {
   widgetLanguage = language || 'en';
   const devices = await freshDevices();
   const device = devices.find((entry) => entry.external_id === settings?.camera);
+  if (device && isChime(device)) {
+    return buildChimeContent([device.name], widgetLanguage);
+  }
   return buildCameraContent(device && isCamera(device) ? viewOf(device) : null, widgetLanguage);
 });
 
 gladys.onWidgetGet(WIDGETS.OVERVIEW, async ({ settings, language }) => {
   widgetLanguage = language || 'en';
-  const views = overviewShown(await freshDevices(), settings).map(viewOf);
-  return buildOverviewContent(views, widgetLanguage);
+  const devices = await freshDevices();
+  const views = overviewShown(devices, settings).map(viewOf);
+  const chimes = chimesChosen(devices, settings);
+  if (views.length === 0 && chimes.length > 0) {
+    return buildChimeContent(chimes, widgetLanguage);
+  }
+  return withChimeNote(buildOverviewContent(views, widgetLanguage), chimes, widgetLanguage);
 });
 
 /**
@@ -1071,6 +1244,21 @@ function overviewCameras(devices, settings) {
   return devices.filter(
     (device) => isCamera(device) && (chosen.length === 0 || chosen.includes(device.external_id)),
   );
+}
+
+/**
+ * The chimes chosen in a widget made for cameras.
+ * @param {object[]} devices - The Gladys devices.
+ * @param {object} settings - The widget settings.
+ * @returns {string[]} Their names.
+ * @example
+ * chimesChosen(devices, { cameras: ['ext:ext-dev-reolink:chime:7'] });
+ */
+function chimesChosen(devices, settings) {
+  const chosen = Array.isArray(settings?.cameras) ? settings.cameras : [];
+  return devices
+    .filter((device) => isChime(device) && chosen.includes(device.external_id))
+    .map((device) => device.name);
 }
 
 /**
@@ -1096,20 +1284,22 @@ gladys.onWidgetGetImage((imageKey) =>
 /**
  * The cameras of a detections widget and the detection types they have.
  * @param {object} settings - The widget settings.
- * @returns {Promise<{ cameras: { id: string, name: string }[], kinds: string[] }>}
- * The cameras chosen (every camera when none is), and their types, in the
- * order of the detection rows.
+ * @returns {Promise<{ cameras: { id: string, name: string }[], kinds: string[], chimes: string[] }>}
+ * The cameras chosen (every camera when none is), their types, in the order of
+ * the detection rows, and the names of the chimes chosen by mistake.
  * @example
  * const { cameras, kinds } = await detectionsWidget({ cameras: [] });
  */
 async function detectionsWidget(settings) {
-  const devices = overviewCameras(await freshDevices(), settings);
+  const all = await freshDevices();
+  const devices = overviewCameras(all, settings);
   const has = new Set(
     devices.flatMap((device) => viewOf(device)?.detections.map((detection) => detection.key) ?? []),
   );
   return {
     cameras: devices.map((device) => ({ id: device.external_id, name: device.name })),
     kinds: DETECTION_KINDS.map((kind) => kind.key).filter((kind) => has.has(kind)),
+    chimes: chimesChosen(all, settings),
   };
 }
 
@@ -1118,14 +1308,18 @@ gladys.onWidgetGet(WIDGETS.DETECTIONS, async ({ settings, language }) => {
   // The images are saved only while this widget is in use: a user who never
   // places it, or who removed it, keeps no picture.
   await detectionImages.markShown();
-  const { cameras, kinds } = await detectionsWidget(settings);
-  return buildDetectionsContent({
+  const { cameras, kinds, chimes } = await detectionsWidget(settings);
+  if (cameras.length === 0 && chimes.length > 0) {
+    return buildChimeContent(chimes, widgetLanguage);
+  }
+  const content = buildDetectionsContent({
     entries: detectionImages.list(),
     state: detectionsBrowser.stateOf(settings),
     cameras,
     kinds,
     language: widgetLanguage,
   });
+  return withChimeNote(content, chimes, widgetLanguage);
 });
 
 gladys.onWidgetAction(WIDGETS.DETECTIONS, async (actionKey, params, { settings, values }) => {
@@ -1266,6 +1460,13 @@ gladys.onWidgetAction(WIDGETS.OVERVIEW, async (actionKey, params, { settings }) 
 // reached the new device — and the watcher only publishes CHANGES, so a steady
 // battery or light would have stayed blank for hours.
 gladys.onDeviceCreated(async (device) => {
+  if (isChime(device) && isConfigured(config)) {
+    logger.info(`"${device.name}" was added -> publishing its settings`);
+    // A widget set to it says so: read the devices again.
+    devicesRead = null;
+    await refreshChime(device);
+    return;
+  }
   if (!parsePlatformId(device.external_id) || !isConfigured(config)) {
     return;
   }
@@ -1309,6 +1510,7 @@ gladys.onDeviceCreated(async (device) => {
 gladys.onDeviceDeleted(async (device) => {
   // This camera only: a list of the devices still there, read right after a
   // start, could be empty and would take the other cameras with it.
+  chimeTurns.delete(device.external_id);
   detectionLog.forget(device.external_id);
   widgetImages.forget(device.external_id);
   await detectionImages.forget(device.external_id);
@@ -1369,6 +1571,7 @@ gladys.on('connected', async () => {
             ),
         ),
       );
+      await Promise.all(devices.filter(isChime).map(refreshChime));
 
       // Publish a first image right away, so the widget is populated at once
       // instead of waiting a full refresh round.

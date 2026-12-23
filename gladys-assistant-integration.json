@@ -469,10 +469,10 @@
             "es": "Cámaras"
           },
           "description": {
-            "en": "Empty: every camera.",
-            "fr": "Vide : toutes les caméras.",
-            "de": "Leer: alle Kameras.",
-            "es": "Vacío: todas las cámaras."
+            "en": "Empty: every camera. A Reolink Chime triggers nothing.",
+            "fr": "Vide : toutes les caméras. Un carillon Reolink ne déclenche rien.",
+            "de": "Leer: alle Kameras. Ein Reolink Chime löst nichts aus.",
+            "es": "Vacío: todas las cámaras. Un timbre Reolink Chime no activa nada."
           }
         },
         {
@@ -579,10 +579,10 @@
             "es": "Cámaras"
           },
           "description": {
-            "en": "Empty: every camera.",
-            "fr": "Vide : toutes les caméras.",
-            "de": "Leer: alle Kameras.",
-            "es": "Vacío: todas las cámaras."
+            "en": "Empty: every camera. A Reolink Chime triggers nothing.",
+            "fr": "Vide : toutes les caméras. Un carillon Reolink ne déclenche rien.",
+            "de": "Leer: alle Kameras. Ein Reolink Chime löst nichts aus.",
+            "es": "Vacío: todas las cámaras. Un timbre Reolink Chime no activa nada."
           }
         }
       ],
@@ -625,10 +625,10 @@
             "es": "Cámaras"
           },
           "description": {
-            "en": "Empty: every camera.",
-            "fr": "Vide : toutes les caméras.",
-            "de": "Leer: alle Kameras.",
-            "es": "Vacío: todas las cámaras."
+            "en": "Empty: every camera. A Reolink Chime triggers nothing.",
+            "fr": "Vide : toutes les caméras. Un carillon Reolink ne déclenche rien.",
+            "de": "Leer: alle Kameras. Ein Reolink Chime löst nichts aus.",
+            "es": "Vacío: todas las cámaras. Un timbre Reolink Chime no activa nada."
           }
         }
       ],

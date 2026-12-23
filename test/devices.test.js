@@ -7,19 +7,23 @@ import {
   getParam,
   buildFeatures,
   buildDevice,
+  buildChimeDevices,
+  chimeIdOf,
+  isChime,
   deviceHasCapability,
   clientFromDevice,
   isUsableIdentity,
   dedupePlatformIds,
   channelPlatformId,
   resolveCameras,
+  resolveChannel,
   newDiscoveryReport,
 } from '../src/devices.js';
 import { normalizeConfig } from '../src/config.js';
 import { buildRtspUrl } from '../src/reolink/rtsp.js';
 import { CAPABILITIES, DEVICE_PARAMS, CAMERA_MOVE } from '../src/reolink/constants.js';
 import { DEVICE_FEATURE_CATEGORIES, DEVICE_FEATURE_TYPES } from '@gladysassistant/integration-sdk';
-import { fakeGladys, fakeDevice } from './helpers/fakeGladys.js';
+import { fakeApi, fakeGladys, fakeDevice } from './helpers/fakeGladys.js';
 import { SAMPLE_CAMERAS } from './helpers/samples.js';
 
 const gladys = fakeGladys();
@@ -446,4 +450,131 @@ test('resolveCameras reports a camera whose API does not answer', async () => {
   assert.deepEqual(cameras, []);
   assert.deepEqual(report.unreachable, ['127.0.0.1']);
   assert.deepEqual(report.authRefused, []);
+});
+
+// --- The chimes of a doorbell --------------------------------------------------
+
+/** A doorbell as `resolveChannel` produces it, with its chimes. */
+const doorbellWith = (chimes, overrides = {}) => ({
+  name: 'Doorbell',
+  ip: '192.168.1.119',
+  port: 443,
+  https: true,
+  channel: 0,
+  capabilities: ['doorbell'],
+  chimes,
+  ...overrides,
+});
+
+test('the ids, the types and the values of a chime are forever', () => {
+  // Scenes and dashboards store them.
+  const [device] = buildChimeDevices(fakeGladys(), [doorbellWith([{ id: 864, name: 'Hall' }])]);
+  assert.equal(device.external_id, 'ext:ext-dev-reolink:chime:864');
+  assert.deepEqual(
+    device.features.map((feature) => [
+      feature.external_id.replace(`${device.external_id}:`, ''),
+      feature.category,
+      feature.type,
+      feature.min,
+      feature.max,
+      feature.read_only,
+      feature.has_feedback,
+      feature.supported_options?.map((option) => option.value),
+    ]),
+    [
+      ['volume', 'text', 'select', 0, 0, false, true, ['0', '1', '2', '3', '4']],
+      [
+        'melody',
+        'text',
+        'select',
+        0,
+        0,
+        false,
+        true,
+        [
+          'citybird',
+          'originaltune',
+          'pianokey',
+          'loop',
+          'attraction',
+          'hophop',
+          'goodday',
+          'operetta',
+          'moonlight',
+          'waybackhome',
+        ],
+      ],
+      ['led', 'switch', 'binary', 0, 1, false, true, undefined],
+    ],
+  );
+  assert.deepEqual(Object.fromEntries(device.params.map((param) => [param.name, param.value])), {
+    REOLINK_IP: '192.168.1.119',
+    REOLINK_PORT: '443',
+    REOLINK_HTTPS: '1',
+    REOLINK_MODEL: 'Reolink Chime',
+    REOLINK_CHANNEL: '0',
+  });
+});
+
+test('a chime is told from a camera, and its id read back', () => {
+  const [device] = buildChimeDevices(fakeGladys(), [doorbellWith([{ id: 0, name: 'Hall' }])]);
+  assert.equal(chimeIdOf(device), 0);
+  assert.equal(isChime(device), true);
+  // Nothing made for the cameras takes it for one.
+  assert.equal(parsePlatformId(device.external_id), null);
+  assert.equal(isChime(fakeDevice()), false);
+  assert.equal(chimeIdOf(fakeDevice()), null);
+});
+
+test('the chime of a battery doorbell is never polled: it would wake it', () => {
+  const chimes = [{ id: 7, name: 'Hall' }];
+  const polled = (capabilities) =>
+    buildChimeDevices(fakeGladys(), [doorbellWith(chimes, { capabilities })])[0].should_poll;
+  assert.equal(polled(['doorbell']), true);
+  assert.equal(polled(['doorbell', 'battery']), false);
+});
+
+test('a chime reached twice, directly and through an NVR, is one device', () => {
+  const chimes = [{ id: 7, name: 'Hall' }];
+  const devices = buildChimeDevices(fakeGladys(), [
+    doorbellWith(chimes),
+    doorbellWith(chimes, { ip: '192.168.1.69', channel: 3 }),
+    doorbellWith([], { ip: '192.168.1.70' }),
+    doorbellWith(undefined, { ip: '192.168.1.71' }),
+  ]);
+  assert.equal(devices.length, 1);
+  assert.equal(devices[0].params[0].value, '192.168.1.119');
+});
+
+test('only a camera that can have a chime is asked for it', async () => {
+  const config = normalizeConfig({ username: 'admin', password: 'secret' });
+  const chimesOf = async ({ ability = {}, model = 'RLC-810A', multiChannel = false }) => {
+    const api = fakeApi({
+      GetAiState: {},
+      GetDingDongList: { DingDongList: { pairedlist: [{ deviceId: 7, deviceName: 'Hall' }] } },
+    });
+    api.getAbility = async () => ability;
+    const camera = await resolveChannel(
+      {
+        api,
+        candidate: { ip: '192.168.1.119' },
+        devInfo: { model, name: 'Door' },
+        account: { username: 'admin', password: 'secret' },
+        multiChannel,
+      },
+      config,
+      { channel: 0 },
+    );
+    const asked = api.batches.flat().some(({ cmd }) => cmd === 'GetDingDongList');
+    assert.equal(asked, camera.chimes.length > 0);
+    return camera.chimes.map((chime) => chime.name);
+  };
+  const doorbell = 'Reolink Video Doorbell PoE';
+  assert.deepEqual(await chimesOf({}), []);
+  assert.deepEqual(await chimesOf({ model: doorbell }), ['Hall']);
+  assert.deepEqual(await chimesOf({ ability: { supportDingDongCtrl: { ver: 1 } } }), ['Hall']);
+  // Its chimes are paired with the hub, and asking would wake it.
+  const battery = { battery: { ver: 1 } };
+  assert.deepEqual(await chimesOf({ model: doorbell, ability: battery }), ['Hall']);
+  assert.deepEqual(await chimesOf({ model: doorbell, ability: battery, multiChannel: true }), []);
 });

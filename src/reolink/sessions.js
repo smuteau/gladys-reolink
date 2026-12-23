@@ -27,7 +27,7 @@
 // -----------------------------------------------------------------------------
 
 import { logger } from '@gladysassistant/integration-sdk';
-import { clientFromDevice, getParam } from '../devices.js';
+import { clientFromDevice, getParam, isChime } from '../devices.js';
 import { DEVICE_PARAMS } from './constants.js';
 
 /**
@@ -89,7 +89,8 @@ export class SessionPool {
 
     // Address AND channel: behind a hub, five devices share this address and
     // each needs its own camera description.
-    const key = `${ip}:${getParam(device, DEVICE_PARAMS.CHANNEL) || '0'}`;
+    // A chime shares both with its doorbell, whose description it must not get.
+    const key = `${ip}:${getParam(device, DEVICE_PARAMS.CHANNEL) || '0'}${isChime(device) ? ':chime' : ''}`;
 
     let client = this.clients.get(key);
     if (!client) {

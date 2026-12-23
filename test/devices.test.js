@@ -13,13 +13,14 @@ import {
   dedupePlatformIds,
   channelPlatformId,
   resolveCameras,
+  resolveChannel,
   newDiscoveryReport,
 } from '../src/devices.js';
 import { normalizeConfig } from '../src/config.js';
 import { buildRtspUrl } from '../src/reolink/rtsp.js';
 import { CAPABILITIES, DEVICE_PARAMS, CAMERA_MOVE } from '../src/reolink/constants.js';
 import { DEVICE_FEATURE_CATEGORIES, DEVICE_FEATURE_TYPES } from '@gladysassistant/integration-sdk';
-import { fakeGladys, fakeDevice } from './helpers/fakeGladys.js';
+import { fakeApi, fakeGladys, fakeDevice } from './helpers/fakeGladys.js';
 import { SAMPLE_CAMERAS } from './helpers/samples.js';
 
 const gladys = fakeGladys();
@@ -197,6 +198,54 @@ test('every feature uses a category and type pair Gladys knows', () => {
       assert.ok(known(feature.category, feature.type), `${feature.category}/${feature.type}`);
     }
   }
+});
+
+/**
+ * Resolve a camera whose API answers what is scripted.
+ * @param {object} answers - The answers, by command name.
+ * @param {string} [model] - The model of the camera.
+ * @returns {Promise<{ api: object, features: string[] }>} The API client, and the
+ * suffixes of the features the camera gets.
+ */
+async function resolved(answers, model = 'Reolink Video Doorbell PoE') {
+  const api = Object.assign(fakeApi({ GetAiState: {}, ...answers }), {
+    getAbility: async () => ({ ledControl: { ver: 1 } }),
+  });
+  const found = await resolveChannel(
+    {
+      api,
+      candidate: { ip: '192.168.1.119' },
+      devInfo: { name: 'Doorbell', model },
+      account: { username: 'admin', password: 'secret' },
+      multiChannel: false,
+      netPorts: null,
+    },
+    normalizeConfig({}),
+    { channel: 0 },
+  );
+  const features = buildFeatures(gladys, { ...found, platformId: 'UID1234567890ABC' });
+  return { api, features: features.map((feature) => feature.external_id.split(':').pop()) };
+}
+
+test('a doorbell gets the sound settings it answers, and only those', async () => {
+  const common = ['image', 'motion', 'doorbell', 'ir-lights'];
+  const withSound = (AudioCfg) => resolved({ GetAudioCfg: { AudioCfg } });
+
+  const both = await withSound({ volume: 85, visitorLoudspeaker: 1 });
+  // The button sound after the infrared LEDs, which stay the first switch.
+  assert.deepEqual(both.features, [...common, 'volume', 'button-sound']);
+  assert.deepEqual((await withSound({ volume: 85 })).features, [...common, 'volume']);
+  // Refused, or lost on the way: the doorbell keeps everything else.
+  assert.deepEqual((await resolved({})).features, common);
+});
+
+test('a camera that is no doorbell is not asked for its sound', async () => {
+  const { api, features } = await resolved(
+    { GetAudioCfg: { AudioCfg: { volume: 85, visitorLoudspeaker: 1 } } },
+    'RLC-810A',
+  );
+  assert.deepEqual(features, ['image', 'motion', 'ir-lights']);
+  assert.ok(!api.batches.flat().some(({ cmd }) => cmd === 'GetAudioCfg'));
 });
 
 test('a doorbell gets the doorbell ring feature, an ordinary camera does not', () => {

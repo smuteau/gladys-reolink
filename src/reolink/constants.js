@@ -333,6 +333,9 @@ export const CAPABILITIES = {
   DOORBELL: 'doorbell',
   PTZ_PAN_TILT: 'ptz_pan_tilt',
   PTZ_ZOOM: 'ptz_zoom',
+  // The sound of a doorbell. Read from its settings, not from `GetAbility`.
+  VOLUME: 'volume',
+  BUTTON_SOUND: 'button_sound',
 };
 
 /**
@@ -376,6 +379,8 @@ export const FEATURE_SUFFIXES = {
   FLOODLIGHT: 'floodlight',
   SIREN: 'siren',
   IR_LIGHTS: 'ir-lights',
+  VOLUME: 'volume',
+  BUTTON_SOUND: 'button-sound',
   // Kept as it was when this feature was a numeric switch: the value sent is
   // still the preset NUMBER, so the scenes built on the old feature keep working.
   PTZ_PRESET: 'ptz-preset',

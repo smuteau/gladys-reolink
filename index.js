@@ -59,7 +59,9 @@ import {
   setIrLights,
   goToPreset,
   listPresets,
+  parseSound,
   ptzStep,
+  setSound,
 } from './src/reolink/commands.js';
 import { CAPABILITIES, FEATURE_SUFFIXES, DEVICE_PARAMS } from './src/reolink/constants.js';
 import {
@@ -631,6 +633,21 @@ gladys.onSetValue(async (device, feature, value) => {
         await setIrLights(client.api, on, { channel: client.camera.channel });
         await publishCommandedState(feature, on);
         break;
+      case FEATURE_SUFFIXES.VOLUME: {
+        // The dashboard slider sends a text, and a scene may send decimals.
+        // `Number('')` is 0: an empty value must not mute the doorbell.
+        const volume = String(value ?? '').trim() === '' ? NaN : Math.round(Number(value));
+        if (!(volume >= 0 && volume <= 100)) {
+          throw new Error(`"${value}" is not a volume, from 0 to 100`);
+        }
+        await setSound(client.api, { volume }, { channel: client.camera.channel });
+        await publishCommandedState(feature, volume);
+        break;
+      }
+      case FEATURE_SUFFIXES.BUTTON_SOUND:
+        await setSound(client.api, { buttonSound: on }, { channel: client.camera.channel });
+        await publishCommandedState(feature, on);
+        break;
       case FEATURE_SUFFIXES.PTZ_MOVE:
         // A bounded step that stops itself: a lone value from a scene must
         // never leave the camera turning.
@@ -710,6 +727,30 @@ gladys.onPoll(async (device) => {
   }
 });
 
+/** The battery doorbells whose sound settings were read since the start. */
+const batterySoundRead = new Set();
+
+/**
+ * Tell whether the sound settings of a camera are to be read this time.
+ *
+ * They only change in the Reolink app: a doorbell on battery is asked once, not
+ * on every poll. The features are looked at rather than the capabilities: a
+ * doorbell added before them gets its capabilities on the next scan, and these
+ * features when the user updates it.
+ * @param {object} device - The Gladys device.
+ * @returns {boolean} True when they are to be read.
+ * @example
+ * wantsSound(device);
+ */
+function wantsSound(device) {
+  const hasSound = (device.features || []).some((feature) =>
+    [FEATURE_SUFFIXES.VOLUME, FEATURE_SUFFIXES.BUTTON_SOUND].some((suffix) =>
+      feature.external_id?.endsWith(`:${suffix}`),
+    ),
+  );
+  return hasSound && !(isBatteryDevice(device) && batterySoundRead.has(device.external_id));
+}
+
 /**
  * Re-read the actuators the camera can change on its own.
  *
@@ -724,7 +765,8 @@ gladys.onPoll(async (device) => {
 async function publishActuatorStates(device) {
   const readable =
     deviceHasCapability(device, CAPABILITIES.FLOODLIGHT) ||
-    deviceHasCapability(device, CAPABILITIES.IR_LIGHTS);
+    deviceHasCapability(device, CAPABILITIES.IR_LIGHTS) ||
+    wantsSound(device);
   if (!readable) {
     return;
   }
@@ -736,7 +778,7 @@ async function publishActuatorStates(device) {
   }
 
   const ids = cameraIds(gladys, platformId);
-  // Both states in one round trip: on a battery camera each request is a radio
+  // Every state in one round trip: on a battery camera each request is a radio
   // wakeup, and this runs on every poll.
   const states = await readActuatorStates(client, device);
 
@@ -749,7 +791,7 @@ async function publishActuatorStates(device) {
         .filter(([, state]) => state !== null)
         .map(([suffix, state]) => ({
           device_feature_external_id: ids.feature(suffix),
-          state: state ? 1 : 0,
+          state: Number(state),
         })),
     )
     .catch((e) =>
@@ -760,19 +802,22 @@ async function publishActuatorStates(device) {
 /**
  * Publish the state an actuator was just switched to.
  *
- * The spotlight and the infrared LEDs are declared `has_feedback`: Gladys does
- * not record the value it sent and waits for the integration to report it.
+ * The spotlight, the infrared LEDs and the sound of a doorbell are declared
+ * `has_feedback`: Gladys does not record the value it sent and waits for the
+ * integration to report it.
  * Without this, the dashboard switch would flip back until the next poll read
  * the camera, up to a minute later.
  * @param {object} feature - The feature that was set.
- * @param {boolean} on - The state the camera accepted.
+ * @param {boolean|number} state - The state the camera accepted.
  * @returns {Promise<void>} Resolves once published.
  * @example
  * await publishCommandedState(feature, true);
  */
-async function publishCommandedState(feature, on) {
+async function publishCommandedState(feature, state) {
   await gladys
-    .publishChangedStates([{ device_feature_external_id: feature.external_id, state: on ? 1 : 0 }])
+    .publishChangedStates([
+      { device_feature_external_id: feature.external_id, state: Number(state) },
+    ])
     .catch((e) => logger.debug(`Publishing ${feature.external_id} failed: ${e.message}`));
 }
 
@@ -780,17 +825,41 @@ async function publishCommandedState(feature, on) {
  * Read the actuator states of one camera in a single batch.
  * @param {object} client - `{ api, camera }`.
  * @param {object} device - The Gladys device, for its capabilities.
- * @returns {Promise<Record<string, boolean|null>>} The states, by feature suffix.
+ * @returns {Promise<Record<string, boolean|number|null>>} The states, by feature
+ * suffix, null for an unreadable one.
  * @example
  * const states = await readActuatorStates(client, device);
  */
 async function readActuatorStates(client, device) {
   const wanted = [];
   if (deviceHasCapability(device, CAPABILITIES.FLOODLIGHT)) {
-    wanted.push({ cmd: 'GetWhiteLed', suffix: FEATURE_SUFFIXES.FLOODLIGHT });
+    wanted.push({
+      cmd: 'GetWhiteLed',
+      read: (value) => ({
+        [FEATURE_SUFFIXES.FLOODLIGHT]: Number(value?.WhiteLed?.state) === 1,
+      }),
+    });
   }
   if (deviceHasCapability(device, CAPABILITIES.IR_LIGHTS)) {
-    wanted.push({ cmd: 'GetIrLights', suffix: FEATURE_SUFFIXES.IR_LIGHTS });
+    wanted.push({
+      cmd: 'GetIrLights',
+      read: (value) => ({
+        [FEATURE_SUFFIXES.IR_LIGHTS]: String(value?.IrLights?.state ?? 'Off') !== 'Off',
+      }),
+    });
+  }
+  if (wantsSound(device)) {
+    wanted.push({
+      cmd: 'GetAudioCfg',
+      read: (value) => {
+        batterySoundRead.add(device.external_id);
+        const { volume, buttonSound } = parseSound(value);
+        return {
+          [FEATURE_SUFFIXES.VOLUME]: volume,
+          [FEATURE_SUFFIXES.BUTTON_SOUND]: buttonSound,
+        };
+      },
+    });
   }
 
   const answers = await client.api.sendBatch(
@@ -801,20 +870,15 @@ async function readActuatorStates(client, device) {
     })),
   );
 
-  /** @type {Record<string, boolean|null>} */
+  /** @type {Record<string, boolean|number|null>} */
   const states = {};
   wanted.forEach((entry, index) => {
     const answer = answers[index];
-    if (Number(answer?.code) !== 0) {
-      // Unreadable: publishing `false` here would show the spotlight as off
-      // while it is on.
-      states[entry.suffix] = null;
-      return;
+    // Unreadable: left out, publishing `false` here would show the spotlight as
+    // off while it is on.
+    if (Number(answer?.code) === 0) {
+      Object.assign(states, entry.read(answer.value));
     }
-    states[entry.suffix] =
-      entry.cmd === 'GetWhiteLed'
-        ? Number(answer.value?.WhiteLed?.state) === 1
-        : String(answer.value?.IrLights?.state ?? 'Off') !== 'Off';
   });
   return states;
 }
@@ -1270,6 +1334,7 @@ gladys.onDeviceCreated(async (device) => {
     return;
   }
   logger.info(`"${device.name}" was added -> publishing its current state`);
+  batterySoundRead.delete(device.external_id);
 
   // The SDK already forgot what publishChangedStates sent; the watcher keeps
   // its own memory of the battery and detections, forgotten here too.

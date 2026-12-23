@@ -66,6 +66,8 @@ Chaque caméra reçoit **les fonctionnalités qu'elle possède réellement**. L'
 | Mouvement                    | Toutes                                              |
 | Personne / Véhicule / Animal | Modèles avec détection IA                           |
 | Sonnette                     | Sonnettes vidéo                                     |
+| Volume                       | Sonnettes vidéo qui donnent ce réglage              |
+| Son du bouton                | Sonnettes vidéo qui donnent ce réglage              |
 | Batterie                     | Modèles sur batterie et solaires                    |
 | En charge                    | Modèles sur batterie et solaires                    |
 | Projecteur                   | Modèles avec projecteur blanc                       |
@@ -92,6 +94,13 @@ Les détections de personne, de véhicule et d'animal apparaissent comme des dé
 Le bouton de la sonnette apparaît comme une fonctionnalité **Sonnette** : le tableau de bord affiche « Sonne » pendant un appel, puis l'heure du dernier.
 
 Pour lancer une scène quand quelqu'un sonne, choisissez le déclencheur **« Reolink : appui sur une sonnette »** (voir Déclencheurs de scène). Les scènes déjà faites avec « Si la sonnette sonne » continuent de fonctionner.
+
+Deux réglages concernent le haut-parleur de la sonnette, dehors. Ce sont ceux de la page **Audio** de l'application Reolink :
+
+- **Volume** : de 0 à 100 %. Il vaut pour tout le haut-parleur, **sirène comprise** : à 0, la sirène de la sonnette risque de ne plus s'entendre.
+- **Button sound** : le son que joue la sonnette quand on appuie sur son bouton (« Volume de la sonnerie de porte » dans l'application). Pour une sonnette discrète la nuit, coupez plutôt celui-ci : le volume de la sirène ne change pas, et un appui déclenche toujours vos scènes.
+
+Si votre sonnette était déjà dans Gladys, lancez un scan dans **Découverte**, puis cliquez sur **Mettre à jour** pour les ajouter. Un réglage changé dans l'application Reolink arrive dans Gladys en une minute ; avec une sonnette sur batterie, il n'est relu qu'au démarrage de l'intégration, pour ne pas la réveiller.
 
 ### Une image fraîche dans une scène
 

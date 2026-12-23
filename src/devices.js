@@ -31,7 +31,7 @@ import {
 import { ReolinkApi, ReolinkAuthError } from './reolink/api.js';
 import { resolveCapabilities } from './reolink/capabilities.js';
 import { buildRtspUrl, readCodecs, readNetPorts } from './reolink/rtsp.js';
-import { listPresets } from './reolink/commands.js';
+import { getSound, listPresets } from './reolink/commands.js';
 import { discoverCameras } from './reolink/discovery.js';
 import { listChannels, isMultiChannelHost } from './reolink/channels.js';
 import { resolveAccount, isConfigured } from './config.js';
@@ -326,6 +326,40 @@ export function buildFeatures(gladys, camera) {
     features.push({
       name: `${camera.name} - Infrared`,
       external_id: ids.feature(FEATURE_SUFFIXES.IR_LIGHTS),
+      category: DEVICE_FEATURE_CATEGORIES.SWITCH,
+      type: DEVICE_FEATURE_TYPES.SWITCH.BINARY,
+      read_only: false,
+      keep_history: false,
+      has_feedback: true,
+      min: 0,
+      max: 1,
+    });
+  }
+
+  if (has(CAPABILITIES.VOLUME)) {
+    features.push({
+      name: `${camera.name} - Volume`,
+      external_id: ids.feature(FEATURE_SUFFIXES.VOLUME),
+      // Gladys has no volume of its own for a speaker. The one of a television
+      // is a plain slider named "Volume"; the one of a music player would list
+      // the doorbell among the players.
+      category: DEVICE_FEATURE_CATEGORIES.TELEVISION,
+      type: DEVICE_FEATURE_TYPES.TELEVISION.VOLUME,
+      unit: DEVICE_FEATURE_UNITS.PERCENT,
+      read_only: false,
+      keep_history: false,
+      has_feedback: true,
+      min: 0,
+      max: 100,
+    });
+  }
+
+  // After the infrared LEDs: a former scene that switches a whole device drives
+  // its first switch.
+  if (has(CAPABILITIES.BUTTON_SOUND)) {
+    features.push({
+      name: `${camera.name} - Button sound`,
+      external_id: ids.feature(FEATURE_SUFFIXES.BUTTON_SOUND),
       category: DEVICE_FEATURE_CATEGORIES.SWITCH,
       type: DEVICE_FEATURE_TYPES.SWITCH.BINARY,
       read_only: false,
@@ -658,6 +692,36 @@ export function adoptKnownDevices(
 }
 
 /**
+ * Tell which sound settings a doorbell has, by reading them.
+ *
+ * No other camera is asked. A doorbell that refuses the command keeps
+ * everything else: only its sound is missing.
+ * @param {object} api - The camera API client.
+ * @param {number} channel - The channel of the camera.
+ * @param {string[]} capabilities - What the camera is known to do.
+ * @returns {Promise<string[]>} The capabilities to add.
+ * @example
+ * await soundCapabilities(api, 0, ['doorbell']); // ['volume', 'button_sound']
+ */
+async function soundCapabilities(api, channel, capabilities) {
+  if (!capabilities.includes(CAPABILITIES.DOORBELL)) {
+    return [];
+  }
+  try {
+    const { volume, buttonSound } = await getSound(api, channel);
+    return [
+      ...(volume === null ? [] : [CAPABILITIES.VOLUME]),
+      ...(buttonSound === null ? [] : [CAPABILITIES.BUTTON_SOUND]),
+    ];
+  } catch (e) {
+    logger.info(
+      `The doorbell of channel ${channel} does not give its sound settings: ${e.message}`,
+    );
+    return [];
+  }
+}
+
+/**
  * Resolve ONE camera sitting on one channel of a host.
  *
  * Every command here names its channel: behind a hub the same address answers
@@ -701,6 +765,8 @@ export async function resolveChannel(
   if (entry.isDoorbell && !capabilities.includes(CAPABILITIES.DOORBELL)) {
     capabilities.push(CAPABILITIES.DOORBELL);
   }
+
+  capabilities.push(...(await soundCapabilities(api, channel, capabilities)));
 
   const codecs = await readCodecs(api, channel);
 

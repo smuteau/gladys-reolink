@@ -21,6 +21,7 @@ import { createFakeGladys } from '@gladysassistant/integration-sdk/testing';
 import { buildDevice } from '../src/devices.js';
 import { fakeGladys, fakeApi } from './helpers/fakeGladys.js';
 import { SAMPLE_CAMERAS } from './helpers/samples.js';
+import { CAPABILITIES } from '../src/reolink/constants.js';
 import {
   MESSAGES,
   apiOff,
@@ -37,14 +38,15 @@ const camera = { ...SAMPLE_CAMERAS.wiredPtz, onvifPort: 0 };
 const device = buildDevice(fakeGladys(), camera);
 const featureId = (suffix) => `${device.external_id}:${suffix}`;
 
-const api = fakeApi({
+const answers = {
   GetWhiteLed: { WhiteLed: { state: 1, mode: 1 } },
   GetIrLights: { IrLights: { state: 'Auto' } },
   GetMdState: { state: 0 },
   GetAiState: {},
   SetWhiteLed: { rspCode: 200 },
   SetIrLights: { rspCode: 200 },
-});
+};
+const api = fakeApi(answers);
 
 const gladys = createFakeGladys({
   selector: 'ext-dev-reolink',
@@ -141,6 +143,105 @@ test('switching the infrared LEDs reports their new state too', async () => {
   const ack = await gladys.fake.setValue(device, infrared, 0);
   assert.equal(ack.success, true, ack.error);
   assert.equal(gladys.fake.lastState(featureId('ir-lights')), 0);
+});
+
+// The sound of a doorbell, on the same scripted API.
+const audio = { AudioCfg: { volume: 85, visitorLoudspeaker: 1 } };
+const soundCapabilities = [CAPABILITIES.DOORBELL, CAPABILITIES.VOLUME, CAPABILITIES.BUTTON_SOUND];
+
+/**
+ * Build a doorbell with its sound settings, and count how often they are read.
+ * @param {string} platformId - Its id.
+ * @param {string[]} [capabilities] - What it can do on top.
+ * @returns {object} The device, its states and its reads.
+ */
+function soundDoorbell(platformId, capabilities = []) {
+  const doorbell = buildDevice(fakeGladys(), {
+    ...SAMPLE_CAMERAS.bare,
+    platformId,
+    capabilities: [...soundCapabilities, ...capabilities],
+  });
+  return {
+    doorbell,
+    set: (suffix, value) =>
+      gladys.fake.setValue(
+        doorbell,
+        doorbell.features.find((feature) => feature.external_id.endsWith(`:${suffix}`)),
+        value,
+      ),
+    states: (suffix) =>
+      gladys.fake.states
+        .filter((state) => state.device_feature_external_id === `${doorbell.external_id}:${suffix}`)
+        .map((state) => state.state),
+    reads: () => api.batches.flat().filter(({ cmd }) => cmd === 'GetAudioCfg').length,
+  };
+}
+
+/** The last sound setting sent to the doorbell. */
+const lastSound = () =>
+  api.batches
+    .flat()
+    .filter(({ cmd }) => cmd === 'SetAudioCfg')
+    .at(-1)?.param.AudioCfg;
+
+test('the sound of a doorbell follows the Reolink app, and is commanded from Gladys', async () => {
+  answers.GetAudioCfg = audio;
+  answers.SetAudioCfg = { rspCode: 200 };
+  const { doorbell, set, states } = soundDoorbell('UIDSOUND00000001');
+
+  await gladys.fake.poll(doorbell);
+  assert.deepEqual(states('volume'), [85]);
+  assert.deepEqual(states('button-sound'), [1]);
+
+  // The dashboard slider sends a text, a scene a number.
+  for (const [value, volume] of [
+    ['37', 37],
+    [0, 0],
+    [66.6, 67],
+  ]) {
+    const ack = await set('volume', value);
+    assert.equal(ack.success, true, ack.error);
+    assert.deepEqual(lastSound(), { channel: 0, volume });
+    assert.equal(states('volume').at(-1), volume);
+  }
+
+  const ack = await set('button-sound', 0);
+  assert.equal(ack.success, true, ack.error);
+  assert.deepEqual(lastSound(), { channel: 0, visitorLoudspeaker: 0 });
+  assert.equal(states('button-sound').at(-1), 0);
+
+  // Changed in the Reolink app since.
+  await gladys.fake.poll(doorbell);
+  assert.equal(states('volume').at(-1), 85);
+  assert.equal(states('button-sound').at(-1), 1);
+});
+
+test('a value that is no volume does not mute the doorbell', async () => {
+  const { set } = soundDoorbell('UIDSOUND00000001');
+  const before = lastSound();
+  for (const value of ['', ' ', 'loud', -1, 101, null]) {
+    const ack = await set('volume', value);
+    assert.equal(ack.success, false, `"${value}"`);
+  }
+  assert.deepEqual(lastSound(), before);
+});
+
+test('a doorbell on battery is asked for its sound once, not on every poll', async () => {
+  const { doorbell, states, reads } = soundDoorbell('UIDSOUND00000002', [CAPABILITIES.BATTERY]);
+  const before = reads();
+  await gladys.fake.poll({ ...doorbell, features: doorbell.features.slice(0, 3) });
+  assert.equal(reads(), before, 'the user has not added these features yet');
+
+  delete answers.GetAudioCfg;
+  await gladys.fake.poll(doorbell);
+  assert.equal(reads(), before + 1);
+  answers.GetAudioCfg = audio;
+  await gladys.fake.poll(doorbell);
+  assert.equal(reads(), before + 2, 'refused the first time: asked again');
+  await gladys.fake.poll(doorbell);
+  await gladys.fake.poll(doorbell);
+  assert.equal(reads(), before + 2);
+  assert.deepEqual(states('volume'), [85]);
 });
 
 // A message returned by an action shows in green under its button, a thrown one

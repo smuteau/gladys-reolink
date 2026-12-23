@@ -66,12 +66,16 @@ test('the P2P UID is read from GetP2p', async () => {
 test('a camera without GetP2p, or with a placeholder UID, has no P2P UID', async () => {
   assert.equal(await readP2pUid(fakeApi()), null);
   assert.equal(await readP2pUid(fakeApi({ GetP2p: { P2p: { uid: '0000000000000000' } } })), null);
+});
+
+test('a camera that does not answer GetP2p is not a camera without a P2P UID', async () => {
+  // Taken for one, the doorbell would come back under the serial of this boot.
   const failing = {
     async send() {
-      throw new Error('REOLINK_UNREACHABLE');
+      throw new Error('REOLINK_TIMEOUT');
     },
   };
-  assert.equal(await readP2pUid(failing), null);
+  await assert.rejects(readP2pUid(failing), /REOLINK_TIMEOUT/);
 });
 
 test('a camera reached directly prefers its P2P UID to its serial', () => {
@@ -282,4 +286,87 @@ test('a camera without a P2P UID, or behind a hub, is never moved', () => {
   const withoutUid = doorbell({ p2pUid: undefined, platformId: '141400000000003' });
   const [camera] = adoptKnownDevices(gladys, [withoutUid], devices);
   assert.equal(camera.platformId, '141400000000003');
+});
+
+/** The doorbell when it did not answer `GetP2p`: only the serial of this boot. */
+const silentDoorbell = (overrides = {}) => ({
+  name: 'Doorbell',
+  model: MODEL,
+  ip: '192.168.1.119',
+  channel: 0,
+  uid: '141400000000003',
+  platformId: '141400000000003',
+  p2pUidUnread: true,
+  ...overrides,
+});
+
+test('a camera that did not give its P2P UID is not offered as new next to its device', () => {
+  const known = [
+    // Recognized by an earlier scan.
+    doorbellDevice({ serial: '141400000000001', uid: P2P_UID }),
+    // Not scanned yet since the update.
+    doorbellDevice({ serial: '141400000000001' }),
+    // Added after the update: its id is the P2P UID.
+    doorbellDevice({ serial: P2P_UID }),
+  ];
+  for (const device of known) {
+    const camera = silentDoorbell();
+    const report = newDiscoveryReport();
+    assert.deepEqual(adoptKnownDevices(gladys, [camera], [device], report), []);
+    // Nothing for the user to choose, and the next scan finds it.
+    assert.deepEqual(report, newDiscoveryReport());
+    const [found] = adoptKnownDevices(gladys, [doorbell()], [device]);
+    assert.equal(gladys.externalIds('camera', found.platformId).device, device.external_id);
+  }
+});
+
+test('a camera that did not give its P2P UID is offered as usual without such a device', () => {
+  const kept = (devices, overrides) => {
+    const camera = silentDoorbell(overrides);
+    const cameras = adoptKnownDevices(gladys, [camera], devices);
+    return cameras.length === 1 && cameras[0].platformId === '141400000000003';
+  };
+  // A model that never answers can be added, and keeps its device.
+  assert.ok(kept([]));
+  assert.ok(kept([doorbellDevice({ serial: '141400000000003' })]));
+  // Recognized by its serial: a duplicate next to its device changes nothing.
+  assert.ok(
+    kept([
+      doorbellDevice({ serial: '141400000000001' }),
+      doorbellDevice({ serial: '141400000000003' }),
+    ]),
+  );
+  // The devices of other cameras: another address, model or channel.
+  const other = doorbellDevice({ serial: '141400000000001', uid: P2P_UID });
+  assert.ok(kept([other], { ip: '192.168.1.120' }));
+  assert.ok(kept([other], { model: 'RLC-810A' }));
+  assert.ok(kept([other], { channel: 1 }));
+  // An answer without a UID is an answer: such a camera is offered.
+  assert.ok(kept([other], { p2pUidUnread: undefined }));
+});
+
+test('a silent camera on the former address of another camera is offered', () => {
+  // The device on that address is claimed by its own camera, now elsewhere.
+  const device = doorbellDevice({ serial: '141400000000001', uid: P2P_UID });
+  const moved = doorbell({ ip: '192.168.1.120' });
+  const silent = silentDoorbell({ platformId: '141400000000009' });
+  const cameras = adoptKnownDevices(gladys, [silent, moved], [device]);
+  assert.deepEqual(
+    cameras.map((camera) => camera.platformId),
+    ['141400000000009', '141400000000001'],
+  );
+});
+
+test('a camera that did not give its P2P UID does not erase the one its device has', () => {
+  // Recognized by its serial, it would publish that serial as its UID: after the
+  // next reboot nothing but its address would tell which device is its own.
+  const uidAfterScan = (uid) => {
+    const device = doorbellDevice({ serial: '141400000000003', uid });
+    const [camera] = adoptKnownDevices(gladys, [silentDoorbell()], [device]);
+    assert.equal(camera.platformId, '141400000000003');
+    return camera.uid;
+  };
+  assert.equal(uidAfterScan(P2P_UID), P2P_UID);
+  // Never read yet: the serial stays, as before.
+  assert.equal(uidAfterScan('141400000000003'), '141400000000003');
 });

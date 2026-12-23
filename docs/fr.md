@@ -97,6 +97,13 @@ Pour lancer une scène quand quelqu'un sonne, choisissez le déclencheur **« Re
 
 L'éditeur de scènes propose **« Reolink : prendre une image fraîche »** : elle prend tout de suite une nouvelle image de la caméra choisie. Placez-la juste avant **« Envoyer une image de caméra »**, par exemple « quand on sonne, prendre une image fraîche de la sonnette et me l'envoyer » : sans elle, l'image envoyée est la dernière prise, qui peut dater de plusieurs minutes. Une caméra sur batterie est réveillée pour l'occasion, sauf si sa batterie est sous le niveau où aucune image n'est prise (voir Protection de la batterie).
 
+### Le carillon dans une scène
+
+Si un carillon Reolink (Reolink Chime) est couplé à votre sonnette dans l'application Reolink, l'éditeur de scènes propose deux actions. Choisissez la **sonnette** : le carillon est commandé à travers elle, et s'il y en a plusieurs, tous reçoivent la commande.
+
+- **« Reolink : régler le volume du carillon »** : de « Muet » à 4. Pour ne pas être réveillé la nuit, faites deux scènes, « tous les jours à 22 h, volume Muet » et « tous les jours à 6 h, volume 4 ». Le volume reste tel quel jusqu'au prochain réglage, même après un redémarrage de Gladys. Quand quelqu'un sonne, la fonctionnalité Sonnette et vos scènes se déclenchent toujours.
+- **« Reolink : faire sonner le carillon »** : joue une des dix mélodies, par exemple quand la machine à laver a fini. Le carillon sonne à son volume actuel : s'il est muet, rien ne s'entend.
+
 ### Déclencheurs de scène
 
 L'éditeur de scènes propose quatre déclencheurs Reolink. Leur champ **Caméras** laissé vide vaut pour toutes les caméras (toutes les sonnettes pour l'appui sur une sonnette) : une seule scène suffit au lieu d'une par caméra.
@@ -110,7 +117,7 @@ L'éditeur de scènes propose quatre déclencheurs Reolink. Leur champ **Caméra
 
 Quand **Reolink : détection** se déclenche, l'image de la caméra est déjà celle de la détection. « Envoyer une image de caméra » envoie l'image de la caméra choisie dans cette action : pour recevoir l'image de la détection, choisissez la même caméra dans le déclencheur et dans l'action, par exemple « quand une personne est détectée au portail, m'envoyer l'image du portail ». Avec plusieurs caméras dans le déclencheur, ajoutez la variable **Nom de la caméra** au texte du message pour savoir laquelle a détecté. Seule exception, une caméra sur batterie sous le niveau où aucune image n'est prise garde son image précédente. Une personne qui passe déclenche souvent aussi un mouvement : avec le champ **Détection** vide, la scène part alors deux fois, choisissez les types voulus pour l'éviter. L'appui sur le bouton d'une sonnette n'en fait pas partie (il a son propre déclencheur) ; ses détections de mouvement et de personne, si.
 
-**Reolink : appui sur une sonnette** se déclenche lui aussi une fois l'image prise. Pour recevoir l'image de la personne qui sonne, choisissez votre sonnette dans le déclencheur et dans « Envoyer une image de caméra ». Une caméra sans sonnette ne le déclenche jamais, même choisie dans le champ **Caméras**.
+**Reolink : appui sur une sonnette** se déclenche lui aussi une fois l'image prise, avec la même exception pour une sonnette sur batterie : inutile d'ajouter « Reolink : prendre une image fraîche ». Pour recevoir l'image de la personne qui sonne, choisissez votre sonnette dans le déclencheur et dans « Envoyer une image de caméra ». Une caméra sans sonnette ne le déclenche jamais, même choisie dans le champ **Caméras**.
 
 Une caméra endormie derrière un Home Hub n'est pas hors ligne : son hub dit qu'elle est là, sans la réveiller. Une caméra qui ne répondait déjà plus au démarrage de l'intégration ne déclenche rien, pour ne pas la signaler de nouveau à chaque redémarrage ou mise à jour. Une caméra qui envoie ses détections en ONVIF compte comme présente tant que son flux fonctionne : sa panne n'est vue qu'une fois le flux en échec et la vérification régulière revenue, ce qui peut prendre plus d'une minute.
 

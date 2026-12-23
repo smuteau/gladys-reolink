@@ -89,7 +89,9 @@ Die Personen-, Fahrzeug- und Tiererkennungen erscheinen als Bewegungsmelder name
 
 ### Türklingel
 
-Der Klingelknopf erscheint als Funktion **Türklingel**: Das Dashboard zeigt während eines Klingelns „Klingelt“, danach die Uhrzeit des letzten Klingelns, und der Szenen-Editor bietet **„Wenn die Türklingel klingelt“** an.
+Der Klingelknopf erscheint als Funktion **Türklingel**: Das Dashboard zeigt während eines Klingelns „Klingelt“, danach die Uhrzeit des letzten Klingelns.
+
+Um eine Szene zu starten, wenn jemand klingelt, wählen Sie den Auslöser **„Reolink: Türklingel gedrückt“** (siehe Szenen-Auslöser). Bereits mit „Wenn die Türklingel klingelt“ erstellte Szenen funktionieren weiterhin.
 
 ### Ein neues Bild in einer Szene
 
@@ -97,15 +99,18 @@ Der Szenen-Editor bietet **„Reolink: ein neues Bild aufnehmen“**: Die Aktion
 
 ### Szenen-Auslöser
 
-Der Szenen-Editor bietet drei Reolink-Auslöser. Ihr leer gelassenes Feld **Kameras** gilt für alle Kameras: Eine Szene genügt statt einer pro Kamera.
+Der Szenen-Editor bietet vier Reolink-Auslöser. Ihr leer gelassenes Feld **Kameras** gilt für alle Kameras (beim Drücken einer Türklingel für alle Türklingeln): Eine Szene genügt statt einer pro Kamera.
 
 | Auslöser                          | Wann                                                                                                                        | Variablen                                                       |
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | **Reolink: Erkennung**            | Eine Kamera erkennt eine Bewegung, eine Person, ein Fahrzeug oder ein Tier (Feld **Erkennung**, leer = alle)                | Kameraname, Erkennung (`motion`, `person`, `vehicle`, `animal`) |
+| **Reolink: Türklingel gedrückt**  | Jemand drückt die Taste einer Reolink-Türklingel                                                                            | Kameraname                                                      |
 | **Reolink: Kamera offline**       | Eine Kamera antwortet seit mindestens einer Minute nicht mehr: Stromausfall, WLAN, leerer Akku, außer Reichweite ihres Hubs | Kameraname                                                      |
 | **Reolink: Kamera wieder online** | Eine als offline gemeldete Kamera antwortet wieder                                                                          | Kameraname                                                      |
 
-Wenn **Reolink: Erkennung** auslöst, ist das Kamerabild bereits das der Erkennung. „Kameraaufnahme senden“ sendet das Bild der in dieser Aktion gewählten Kamera: Um das Bild der Erkennung zu erhalten, wählen Sie im Auslöser und in der Aktion dieselbe Kamera, zum Beispiel „wenn am Tor eine Person erkannt wird, schicke mir das Bild des Tors“. Mit mehreren Kameras im Auslöser fügen Sie die Variable **Kameraname** in den Nachrichtentext ein, um zu wissen, welche erkannt hat. Einzige Ausnahme: Eine Akkukamera unter der Schwelle, ab der kein Bild mehr aufgenommen wird, behält ihr vorheriges Bild. Eine vorbeigehende Person löst oft auch eine Bewegung aus: Bei leerem Feld **Erkennung** läuft die Szene dann zweimal; wählen Sie die gewünschten Arten, um das zu vermeiden. Das Drücken der Klingeltaste gehört nicht dazu (verwenden Sie „Wenn die Türklingel klingelt“); ihre Bewegungs- und Personenerkennungen schon.
+Wenn **Reolink: Erkennung** auslöst, ist das Kamerabild bereits das der Erkennung. „Kameraaufnahme senden“ sendet das Bild der in dieser Aktion gewählten Kamera: Um das Bild der Erkennung zu erhalten, wählen Sie im Auslöser und in der Aktion dieselbe Kamera, zum Beispiel „wenn am Tor eine Person erkannt wird, schicke mir das Bild des Tors“. Mit mehreren Kameras im Auslöser fügen Sie die Variable **Kameraname** in den Nachrichtentext ein, um zu wissen, welche erkannt hat. Einzige Ausnahme: Eine Akkukamera unter der Schwelle, ab der kein Bild mehr aufgenommen wird, behält ihr vorheriges Bild. Eine vorbeigehende Person löst oft auch eine Bewegung aus: Bei leerem Feld **Erkennung** läuft die Szene dann zweimal; wählen Sie die gewünschten Arten, um das zu vermeiden. Das Drücken der Klingeltaste gehört nicht dazu (dafür gibt es einen eigenen Auslöser); die Bewegungs- und Personenerkennungen der Türklingel schon.
+
+**Reolink: Türklingel gedrückt** löst ebenfalls erst aus, wenn das Bild aufgenommen ist, mit derselben Ausnahme für eine Akku-Türklingel: „Reolink: ein neues Bild aufnehmen“ ist nicht nötig. Um das Bild der Person zu erhalten, die klingelt, wählen Sie Ihre Türklingel im Auslöser und in „Kameraaufnahme senden“. Eine Kamera ohne Türklingel löst ihn nie aus, auch wenn sie im Feld **Kameras** gewählt ist.
 
 Eine schlafende Kamera hinter einem Home Hub ist nicht offline: Ihr Hub meldet sie als vorhanden, ohne sie zu wecken. Eine Kamera, die schon beim Start der Integration nicht antwortete, löst nichts aus, damit sie nicht bei jedem Neustart oder Update erneut gemeldet wird. Eine Kamera, die ihre Erkennungen über ONVIF sendet, gilt als erreichbar, solange ihr Stream funktioniert: Ihr Ausfall wird erst bemerkt, wenn der Stream fehlschlägt und die regelmäßige Prüfung übernimmt, was länger als eine Minute dauern kann.
 

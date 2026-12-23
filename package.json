@@ -1,6 +1,6 @@
 {
   "name": "gladys-reolink",
-  "version": "1.11.0",
+  "version": "1.11.1",
   "private": true,
   "description": "External integration to use your Reolink cameras from Gladys Assistant.",
   "homepage": "https://github.com/William-De71/gladys-reolink",

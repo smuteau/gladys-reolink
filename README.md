@@ -164,7 +164,7 @@ labels. It ships `ffmpeg`, used only to shrink an oversized snapshot.
 ## Scenes
 
 Everything a camera reports is a **device feature**, which the scene editor of Gladys already offers; the
-integration adds three scene triggers and one scene action of its own.
+integration adds four scene triggers and one scene action of its own.
 
 - **Triggers**: "If the doorbell rings" on a doorbell; a motion sensor named "Person", "Vehicle" or "Animal" goes to
   1 ("when a person is detected at the gate"); the battery falls below a level; a battery camera starts or stops
@@ -176,6 +176,9 @@ integration adds three scene triggers and one scene action of its own.
     the image of the detection is published. "Send a camera image" sends the camera picked in that action, so pick
     the same camera in the trigger and in the action; with several cameras in the trigger, put the `camera_name`
     variable in the message text;
+  - `doorbell_pressed` ("Reolink: doorbell pressed"): someone pressed the button of a doorbell, fired once per press
+    and after the capture, like `detection`. A trigger of its own, not a `type` of `detection`, so that the scenes on
+    every detection do not run on a ring. A camera without a doorbell never fires it;
   - `camera_offline` ("Reolink: camera offline"): after 3 failed checks in a row and at least a minute without an
     answer (longer for a camera on a live ONVIF stream, seen once the stream fails). Behind a Home Hub,
     `GetChannelstatus` tells a sleeping camera (present) from a gone one (offline) without waking it. A camera never

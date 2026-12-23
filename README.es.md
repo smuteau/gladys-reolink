@@ -168,7 +168,7 @@ de solo lectura, etiquetas OCI. Incluye `ffmpeg`, que solo sirve para reducir un
 ## Escenas
 
 Todo lo que informa una cámara es una **función de dispositivo**, que el editor de escenas de Gladys ya ofrece; la
-integración añade tres disparadores y una acción de escena propios.
+integración añade cuatro disparadores y una acción de escena propios.
 
 - **Disparadores**: «Si suena el timbre» en un timbre; un detector de movimiento llamado «Person», «Vehicle» o
   «Animal» pasa a 1 («cuando se detecta una persona en la verja»); la batería baja de un nivel; una cámara con
@@ -180,6 +180,9 @@ integración añade tres disparadores y una acción de escena propios.
     lanzado tras publicar la imagen de la detección. «Enviar una imagen de cámara» envía la cámara elegida en esa
     acción: elija la misma cámara en el disparador y en la acción; con varias cámaras en el disparador, ponga la
     variable `camera_name` en el texto del mensaje;
+  - `doorbell_pressed` («Reolink: timbre pulsado»): alguien ha pulsado el botón de un timbre, lanzado una vez por
+    pulsación y tras la captura, como `detection`. Un disparador propio, y no un `type` de `detection`, para que las
+    escenas de todas las detecciones no se inicien cuando llaman. Una cámara sin timbre nunca lo activa;
   - `camera_offline` («Reolink: cámara sin conexión»): tras 3 comprobaciones fallidas seguidas y al menos un minuto
     sin respuesta (más tiempo para una cámara con flujo ONVIF activo, vista cuando el flujo falla). Detrás de un Home Hub, `GetChannelstatus` distingue una cámara dormida (presente) de una
     desaparecida (sin conexión) sin despertarla. Una cámara nunca vista desde el inicio no dispara nada;

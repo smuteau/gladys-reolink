@@ -468,11 +468,13 @@ const APP_UID = /^(?=.*[A-Z])[0-9A-Z]{16}$/;
  * it comes back from a power cut as a new device. The P2P UID does not change.
  * @param {object} api - The API client of the host.
  * @returns {Promise<string|null>} The UID, or null when the camera has none.
+ * @throws {Error} When the camera does not answer, even the second time (see
+ * `sendBatch`): it may have one, see `adoptKnownDevices`.
  * @example
  * await readP2pUid(api); // '95270005ZBCDEFGH'
  */
 export async function readP2pUid(api) {
-  const value = await api.send('GetP2p').catch(() => null);
+  const value = await api.send('GetP2p');
   const uid = value?.P2p?.uid;
   return isUsableIdentity(uid) ? String(uid).trim() : null;
 }
@@ -527,12 +529,19 @@ export function hostIdentity({ candidate, devInfo, p2pUid, multiChannel }) {
  * serial), none is chosen: the user decides which one to keep. Until then the
  * camera is left out, because offering it as new would only add one more
  * duplicate, and `report.duplicates` names the devices.
+ *
+ * A camera that did not answer when asked for its P2P UID (`p2pUidUnread`) only
+ * has the serial of this boot. When no device has that id but one is on the same
+ * address, channel and model, it is left out of this scan too: that device is
+ * most likely its own, and the next scan tells. With no such device it is
+ * offered as usual, or a model that never answers could not be added. Recognized
+ * by its serial, it keeps the UID its device already has.
  * @param {object} gladys - The SDK instance, which namespaces the ids.
  * @param {object[]} cameras - The resolved cameras; their `platformId` may change.
  * @param {object[]} [devices] - The devices the user created.
  * @param {object} [report] - Collects the duplicates (see `newDiscoveryReport`).
  * @returns {object[]} The cameras to offer: the same ones, without those that
- * wait for the user to choose between duplicates.
+ * wait for the user to choose between duplicates, or for the next scan.
  * @example
  * const cameras = adoptKnownDevices(gladys, resolved, gladys.devices, report);
  */
@@ -594,6 +603,11 @@ export function adoptKnownDevices(
     const uid = normalized(getParam(device, DEVICE_PARAMS.UID));
     return APP_UID.test(uid) || seenUids.has(uid);
   };
+  const atSamePlace = (device, camera) =>
+    !getParam(device, DEVICE_PARAMS.HOST_UID) &&
+    getParam(device, DEVICE_PARAMS.IP) === camera.ip &&
+    Number(getParam(device, DEVICE_PARAMS.CHANNEL) ?? DEFAULT_CHANNEL) === camera.channel &&
+    (getParam(device, DEVICE_PARAMS.MODEL) || '') === (camera.model || '');
   const formerIds = new Set(cameras.map(formerIdOf).filter(Boolean));
   const leftOut = new Set();
   waiting.forEach((camera) => {
@@ -602,10 +616,7 @@ export function adoptKnownDevices(
         !claimed.has(device.external_id) &&
         !formerIds.has(device.external_id) &&
         !isIdentified(device) &&
-        !getParam(device, DEVICE_PARAMS.HOST_UID) &&
-        getParam(device, DEVICE_PARAMS.IP) === camera.ip &&
-        Number(getParam(device, DEVICE_PARAMS.CHANNEL) ?? DEFAULT_CHANNEL) === camera.channel &&
-        (getParam(device, DEVICE_PARAMS.MODEL) || '') === (camera.model || ''),
+        atSamePlace(device, camera),
     );
     if (candidates.length > 1) {
       const names = candidates.map((device) => device.name);
@@ -618,6 +629,30 @@ export function adoptKnownDevices(
       adopt(camera, candidates[0]);
     }
   });
+
+  cameras
+    .filter((camera) => camera.p2pUidUnread)
+    .forEach((camera) => {
+      const own = ours.find((entry) => entry.external_id === deviceIdOf(camera.platformId));
+      if (own) {
+        // Recognized by its serial: publishing it as the UID would erase the one
+        // that finds the device after the next reboot.
+        const uid = normalized(getParam(own, DEVICE_PARAMS.UID));
+        camera.uid = APP_UID.test(uid) ? uid : camera.uid;
+        return;
+      }
+      // Under the serial of this boot it may look new while its device is right
+      // there: missing from one scan beats a duplicate.
+      const device = ours.find(
+        (entry) => !claimed.has(entry.external_id) && atSamePlace(entry, camera),
+      );
+      if (device) {
+        logger.warn(
+          `The camera at ${camera.ip} did not answer when asked for its UID. It is probably "${device.name}": it is left out of this scan rather than offered as a new camera. Search again.`,
+        );
+        leftOut.add(camera);
+      }
+    });
 
   return cameras.filter((camera) => !leftOut.has(camera));
 }
@@ -635,6 +670,8 @@ export function adoptKnownDevices(
  * @param {object} context.account - The credentials for this address.
  * @param {boolean} context.multiChannel - Whether the host fronts several cameras.
  * @param {object} [context.netPorts] - The RTSP/ONVIF servers of the host.
+ * @param {string|null} [context.p2pUid] - Its P2P UID, see `readP2pUid`.
+ * @param {boolean} [context.p2pUidUnread] - It did not answer when asked for it.
  * @param {object} config - The normalized configuration.
  * @param {object} entry - The channel, from `listChannels`.
  * @returns {Promise<object|null>} The resolved camera, or null.
@@ -642,7 +679,7 @@ export function adoptKnownDevices(
  * await resolveChannel(context, config, { channel: 1 });
  */
 export async function resolveChannel(
-  { api, candidate, devInfo, account, multiChannel, netPorts, p2pUid = null },
+  { api, candidate, devInfo, account, multiChannel, netPorts, p2pUid = null, p2pUidUnread = false },
   config,
   entry,
 ) {
@@ -728,6 +765,9 @@ export async function resolveChannel(
     camera.p2pUid = p2pUid;
     camera.legacyPlatformId = platformIdOf({ ...camera, uid: identity.legacyUid });
   }
+  if (p2pUidUnread) {
+    camera.p2pUidUnread = true;
+  }
   camera.streamUrl = buildRtspUrl(camera, account, config.stream_quality);
 
   logger.info(
@@ -791,8 +831,26 @@ export async function resolveCameras(candidate, config, report = newDiscoveryRep
     // streams of all its cameras on one port.
     const netPorts = await readNetPorts(api).catch(() => null);
     // A hub has no use for it, see `hostIdentity`.
-    const p2pUid = multiChannel ? null : await readP2pUid(api);
-    const context = { api, candidate, devInfo, account, multiChannel, netPorts, p2pUid };
+    let p2pUid = null;
+    let p2pUidUnread = false;
+    if (!multiChannel) {
+      try {
+        p2pUid = await readP2pUid(api);
+      } catch (e) {
+        logger.debug(`Reading the P2P UID of ${candidate.ip} failed: ${e.message}`);
+        p2pUidUnread = true;
+      }
+    }
+    const context = {
+      api,
+      candidate,
+      devInfo,
+      account,
+      multiChannel,
+      netPorts,
+      p2pUid,
+      p2pUidUnread,
+    };
 
     // Sequential on purpose, unlike the per-address parallelism above: these
     // all share ONE session on ONE device, and firing a dozen batches at a hub

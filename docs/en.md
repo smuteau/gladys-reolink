@@ -89,7 +89,9 @@ The person, vehicle and animal detections appear as motion sensors named "Person
 
 ### Doorbell
 
-The doorbell button appears as a **Doorbell** feature: the dashboard shows "Ringing" during a ring, then the time of the last one, and the scene editor offers **"If the doorbell rings"**.
+The doorbell button appears as a **Doorbell** feature: the dashboard shows "Ringing" during a ring, then the time of the last one.
+
+To start a scene when someone rings, pick the **"Reolink: doorbell pressed"** trigger (see Scene triggers). The scenes already made with "If the doorbell rings" keep working.
 
 ### A fresh image in a scene
 
@@ -97,15 +99,18 @@ The scene editor offers **"Reolink: take a fresh image"**: it captures a new ima
 
 ### Scene triggers
 
-The scene editor offers three Reolink triggers. Their **Cameras** field left empty applies to every camera: one scene is enough instead of one per camera.
+The scene editor offers four Reolink triggers. Their **Cameras** field left empty applies to every camera (every doorbell for the doorbell press): one scene is enough instead of one per camera.
 
 | Trigger                         | When                                                                                                       | Variables                                                        |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | **Reolink: detection**          | A camera detects motion, a person, a vehicle or an animal (**Detection** field, empty = all)               | Camera name, detection (`motion`, `person`, `vehicle`, `animal`) |
+| **Reolink: doorbell pressed**   | Someone presses the button of a Reolink doorbell                                                           | Camera name                                                      |
 | **Reolink: camera offline**     | A camera stopped answering for at least a minute: power cut, Wi-Fi, empty battery, out of range of its hub | Camera name                                                      |
 | **Reolink: camera back online** | A camera reported offline answers again                                                                    | Camera name                                                      |
 
-When **Reolink: detection** fires, the camera image is already the one of the detection. "Send a camera image" sends the image of the camera picked in that action, so to receive the image of the detection, pick the same camera in the trigger and in the action, for example "when a person is detected at the gate, send me the image of the gate". With several cameras in the trigger, add the **Camera name** variable to the message text to know which one detected. One exception: a battery camera below the level where no image is captured keeps its previous image. A person walking by often triggers motion too: with the **Detection** field empty, the scene then runs twice; pick the types you want to avoid it. Pressing the button of a doorbell is not part of it (use "If the doorbell rings"); its motion and person detections are.
+When **Reolink: detection** fires, the camera image is already the one of the detection. "Send a camera image" sends the image of the camera picked in that action, so to receive the image of the detection, pick the same camera in the trigger and in the action, for example "when a person is detected at the gate, send me the image of the gate". With several cameras in the trigger, add the **Camera name** variable to the message text to know which one detected. One exception: a battery camera below the level where no image is captured keeps its previous image. A person walking by often triggers motion too: with the **Detection** field empty, the scene then runs twice; pick the types you want to avoid it. Pressing the button of a doorbell is not part of it (it has its own trigger); its motion and person detections are.
+
+**Reolink: doorbell pressed** also fires once the image is captured, with the same exception for a battery doorbell: no need to add "Reolink: take a fresh image". To receive the image of the person who rings, pick your doorbell in the trigger and in "Send a camera image". A camera without a doorbell never fires it, even when picked in the **Cameras** field.
 
 A camera asleep behind a Home Hub is not offline: its hub says it is there, without waking it up. A camera that was already not answering when the integration started fires nothing, so that it is not reported again at every restart or update. A camera that sends its detections over ONVIF counts as answering as long as its stream works: its outage is only seen once the stream fails and the regular check takes over, which can take longer than a minute.
 

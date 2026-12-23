@@ -8,7 +8,7 @@
     "de": "Ihre Reolink-Kameras in Gladys: Bilder, sofortige Erkennungen, Licht, Sirene und PTZ.",
     "es": "Sus cámaras Reolink en Gladys: imágenes, detecciones instantáneas, foco, sirena y PTZ."
   },
-  "version": "1.11.0",
+  "version": "1.11.1",
   "docker_image": "ghcr.io/smuteau/gladys-reolink:widgets",
   "gladys_version": ">=5.3.0",
   "cover_image": "https://raw.githubusercontent.com/William-De71/gladys-reolink/main/cover.jpg",
@@ -719,6 +719,239 @@
             "de": "Kamera",
             "es": "Cámara"
           },
+          "required": true
+        }
+      ]
+    },
+    {
+      "key": "ring_chime",
+      "label": {
+        "en": "Reolink: ring the chime",
+        "fr": "Reolink : faire sonner le carillon",
+        "de": "Reolink: den Gong läuten lassen",
+        "es": "Reolink: hacer sonar el carillón"
+      },
+      "description": {
+        "en": "Plays a melody on the Reolink Chime paired with a doorbell, at its current volume: nothing is heard when it is muted.",
+        "fr": "Joue une mélodie sur le Reolink Chime couplé à une sonnette, à son volume actuel : rien ne s'entend s'il est muet.",
+        "de": "Spielt eine Melodie auf dem mit einer Türklingel gekoppelten Reolink Chime, in seiner aktuellen Lautstärke: Ist er stumm, ist nichts zu hören.",
+        "es": "Reproduce una melodía en el Reolink Chime emparejado con un timbre, a su volumen actual: no se oye nada si está en silencio."
+      },
+      "timeout_seconds": 60,
+      "fields": [
+        {
+          "key": "camera",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Doorbell",
+            "fr": "Sonnette",
+            "de": "Türklingel",
+            "es": "Timbre"
+          },
+          "description": {
+            "en": "The doorbell the chime is paired with.",
+            "fr": "La sonnette avec laquelle le carillon est couplé.",
+            "de": "Die Türklingel, mit der der Gong gekoppelt ist.",
+            "es": "El timbre con el que está emparejado el carillón."
+          },
+          "required": true
+        },
+        {
+          "key": "melody",
+          "type": "select",
+          "label": {
+            "en": "Melody",
+            "fr": "Mélodie",
+            "de": "Melodie",
+            "es": "Melodía"
+          },
+          "options": [
+            {
+              "value": "citybird",
+              "label": {
+                "en": "City Bird",
+                "fr": "City Bird",
+                "de": "City Bird",
+                "es": "City Bird"
+              }
+            },
+            {
+              "value": "originaltune",
+              "label": {
+                "en": "Original Tune",
+                "fr": "Original Tune",
+                "de": "Original Tune",
+                "es": "Original Tune"
+              }
+            },
+            {
+              "value": "pianokey",
+              "label": {
+                "en": "Piano Key",
+                "fr": "Piano Key",
+                "de": "Piano Key",
+                "es": "Piano Key"
+              }
+            },
+            {
+              "value": "loop",
+              "label": {
+                "en": "Loop",
+                "fr": "Loop",
+                "de": "Loop",
+                "es": "Loop"
+              }
+            },
+            {
+              "value": "attraction",
+              "label": {
+                "en": "Attraction",
+                "fr": "Attraction",
+                "de": "Attraction",
+                "es": "Attraction"
+              }
+            },
+            {
+              "value": "hophop",
+              "label": {
+                "en": "Hop Hop",
+                "fr": "Hop Hop",
+                "de": "Hop Hop",
+                "es": "Hop Hop"
+              }
+            },
+            {
+              "value": "goodday",
+              "label": {
+                "en": "Good Day",
+                "fr": "Good Day",
+                "de": "Good Day",
+                "es": "Good Day"
+              }
+            },
+            {
+              "value": "operetta",
+              "label": {
+                "en": "Operetta",
+                "fr": "Operetta",
+                "de": "Operetta",
+                "es": "Operetta"
+              }
+            },
+            {
+              "value": "moonlight",
+              "label": {
+                "en": "Moonlight",
+                "fr": "Moonlight",
+                "de": "Moonlight",
+                "es": "Moonlight"
+              }
+            },
+            {
+              "value": "waybackhome",
+              "label": {
+                "en": "Way Back Home",
+                "fr": "Way Back Home",
+                "de": "Way Back Home",
+                "es": "Way Back Home"
+              }
+            }
+          ],
+          "required": true
+        }
+      ]
+    },
+    {
+      "key": "set_chime_volume",
+      "label": {
+        "en": "Reolink: set the chime volume",
+        "fr": "Reolink : régler le volume du carillon",
+        "de": "Reolink: die Lautstärke des Gongs einstellen",
+        "es": "Reolink: ajustar el volumen del carillón"
+      },
+      "description": {
+        "en": "Sets the volume of the Reolink Chime paired with a doorbell, for example muted at night. It stays so until the next change.",
+        "fr": "Règle le volume du Reolink Chime couplé à une sonnette, par exemple muet la nuit. Il reste ainsi jusqu'au prochain réglage.",
+        "de": "Stellt die Lautstärke des mit einer Türklingel gekoppelten Reolink Chime ein, zum Beispiel stumm in der Nacht. Sie bleibt bis zur nächsten Änderung.",
+        "es": "Ajusta el volumen del Reolink Chime emparejado con un timbre, por ejemplo en silencio por la noche. Se mantiene así hasta el próximo cambio."
+      },
+      "timeout_seconds": 60,
+      "fields": [
+        {
+          "key": "camera",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Doorbell",
+            "fr": "Sonnette",
+            "de": "Türklingel",
+            "es": "Timbre"
+          },
+          "description": {
+            "en": "The doorbell the chime is paired with.",
+            "fr": "La sonnette avec laquelle le carillon est couplé.",
+            "de": "Die Türklingel, mit der der Gong gekoppelt ist.",
+            "es": "El timbre con el que está emparejado el carillón."
+          },
+          "required": true
+        },
+        {
+          "key": "volume",
+          "type": "select",
+          "label": {
+            "en": "Volume",
+            "fr": "Volume",
+            "de": "Lautstärke",
+            "es": "Volumen"
+          },
+          "options": [
+            {
+              "value": "0",
+              "label": {
+                "en": "Muted",
+                "fr": "Muet",
+                "de": "Stumm",
+                "es": "Silencio"
+              }
+            },
+            {
+              "value": "1",
+              "label": {
+                "en": "1 (lowest)",
+                "fr": "1 (minimum)",
+                "de": "1 (Minimum)",
+                "es": "1 (mínimo)"
+              }
+            },
+            {
+              "value": "2",
+              "label": {
+                "en": "2",
+                "fr": "2",
+                "de": "2",
+                "es": "2"
+              }
+            },
+            {
+              "value": "3",
+              "label": {
+                "en": "3",
+                "fr": "3",
+                "de": "3",
+                "es": "3"
+              }
+            },
+            {
+              "value": "4",
+              "label": {
+                "en": "4 (loudest)",
+                "fr": "4 (maximum)",
+                "de": "4 (Maximum)",
+                "es": "4 (máximo)"
+              }
+            }
+          ],
           "required": true
         }
       ]

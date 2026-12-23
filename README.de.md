@@ -167,7 +167,7 @@ Dateisystem, OCI-Labels. Es enthält `ffmpeg`, das nur ein zu großes Schnappsch
 ## Szenen
 
 Alles, was eine Kamera meldet, ist eine **Gerätefunktion**, die der Szenen-Editor von Gladys bereits anbietet; die
-Integration fügt drei eigene Szenen-Auslöser und eine eigene Szenen-Aktion hinzu.
+Integration fügt vier eigene Szenen-Auslöser und eine eigene Szenen-Aktion hinzu.
 
 - **Auslöser**: „Wenn die Türklingel klingelt“ bei einer Türklingel; ein Bewegungsmelder namens „Person“, „Vehicle“
   oder „Animal“ geht auf 1 („wenn am Tor eine Person erkannt wird“); der Akku fällt unter einen Wert; eine
@@ -180,6 +180,10 @@ Integration fügt drei eigene Szenen-Auslöser und eine eigene Szenen-Aktion hin
     ausgelöst nach der Veröffentlichung des Bilds der Erkennung. „Kameraaufnahme senden“ sendet die in dieser Aktion
     gewählte Kamera: Wählen Sie im Auslöser und in der Aktion dieselbe Kamera; mit mehreren Kameras im Auslöser
     setzen Sie die Variable `camera_name` in den Nachrichtentext;
+  - `doorbell_pressed` („Reolink: Türklingel gedrückt“): Jemand hat die Taste einer Türklingel gedrückt, ausgelöst
+    einmal pro Tastendruck und nach der Aufnahme, wie `detection`. Ein eigener Auslöser und kein `type` von
+    `detection`, damit die Szenen für alle Erkennungen nicht beim Klingeln starten. Eine Kamera ohne Türklingel löst
+    ihn nie aus;
   - `camera_offline` („Reolink: Kamera offline“): nach 3 fehlgeschlagenen Prüfungen in Folge und mindestens einer
     Minute ohne Antwort (länger bei einer Kamera mit aktivem ONVIF-Stream, bemerkt, sobald der Stream fehlschlägt). Hinter einem Home Hub unterscheidet `GetChannelstatus` eine schlafende Kamera (vorhanden)
     von einer verschwundenen (offline), ohne sie zu wecken. Eine seit dem Start nie gesehene Kamera löst nichts aus;

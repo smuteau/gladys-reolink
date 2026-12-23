@@ -61,6 +61,7 @@ import {
   listPresets,
   ptzStep,
 } from './src/reolink/commands.js';
+import { ringChime, setChimeVolume } from './src/reolink/chime.js';
 import { CAPABILITIES, FEATURE_SUFFIXES, DEVICE_PARAMS } from './src/reolink/constants.js';
 import {
   MESSAGES,
@@ -970,6 +971,55 @@ gladys.onSceneAction('take_fresh_image', async (fields) => {
     logger.warn(`Taking a fresh image of "${device.name}" for a scene failed: ${e.message}`);
     throw new Error(`Taking a fresh image of "${device.name}" failed: ${e.message}`, { cause: e });
   }
+});
+
+// --- Scene actions: the chime of a doorbell ----------------------------------
+// The chime is reached through its doorbell, so the scene picks the doorbell.
+// The volume is an action rather than a feature: it is made to be scheduled
+// ("muted at 22:00, back at 6:00"), and each scene writes the volume it wants,
+// with nothing to remember in between.
+
+/**
+ * Run a command on the chimes of the doorbell a scene names.
+ * @param {string} externalId - The external id of the doorbell.
+ * @param {string} what - What is attempted, for the messages.
+ * @param {(api: object, options: { channel: number }) => Promise<string[]>} run - The command.
+ * @returns {Promise<void>} Resolves once every chime accepted it.
+ * @example
+ * await commandChimes(fields.camera, 'Ringing the chime', (api, options) => ringChime(api, 'loop', options));
+ */
+async function commandChimes(externalId, what, run) {
+  const devices = await gladys.getDevices();
+  const device = devices.find((entry) => entry.external_id === externalId);
+  if (!device) {
+    throw new Error(`The camera "${externalId}" is no longer in Gladys`);
+  }
+  try {
+    const client = sessions.for(device, config);
+    if (!client) {
+      throw new Error('REOLINK_CAMERA_ADDRESS_UNKNOWN');
+    }
+    const chimes = await run(client.api, { channel: client.camera.channel });
+    logger.info(`${what} of "${device.name}" done: ${chimes.join(', ')}`);
+  } catch (e) {
+    // The session may be what failed: the next command opens a fresh one.
+    sessions.drop(device);
+    logger.warn(`${what} of "${device.name}" failed: ${e.message}`);
+    throw new Error(`${what} of "${device.name}" failed: ${e.message}`, { cause: e });
+  }
+}
+
+gladys.onSceneAction('ring_chime', async (fields) => {
+  await commandChimes(fields.camera, 'Ringing the chime', (api, options) =>
+    ringChime(api, fields.melody, options),
+  );
+});
+
+gladys.onSceneAction('set_chime_volume', async (fields) => {
+  await commandChimes(fields.camera, 'Setting the chime volume', (api, options) =>
+    // Not `Number()`, which reads an empty value as 0: it would mute the chime.
+    setChimeVolume(api, Number.parseInt(fields.volume, 10), options),
+  );
 });
 
 // --- Dashboard widgets: one camera, and an overview --------------------------

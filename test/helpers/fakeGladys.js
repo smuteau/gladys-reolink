@@ -176,3 +176,68 @@ export function fakeApi(answers = {}) {
     async logout() {},
   };
 }
+
+/**
+ * Build a fake doorbell with its chimes, answering `GetDingDongList` and
+ * `DingDongOpt` the way the firmware does.
+ * @param {object[]} chimes - `{ deviceId, deviceName, netState, volLevel, ledState }`.
+ * @param {object} [options] - How it misbehaves.
+ * @param {number[]} [options.refuses] - The ids of the chimes that refuse a command.
+ * @returns {object} The fake client: `chimes` is their state, `rung` what was played.
+ * @example
+ * const api = fakeChimes([{ deviceId: 7, deviceName: 'Hall', netState: 2, volLevel: 4, ledState: 1 }]);
+ */
+export function fakeChimes(chimes, { refuses = [] } = {}) {
+  const refused = (cmd, rspCode) => ({ cmd, code: 1, error: { rspCode } });
+  return {
+    chimes,
+    rung: [],
+    /** Every command received, in order. */
+    sent: [],
+
+    async sendBatch(commands) {
+      this.sent.push(...commands);
+      return commands.map(({ cmd, param }) => {
+        if (cmd === 'GetDingDongList') {
+          const pairedlist = chimes.map(({ deviceId, deviceName, netState }) => ({
+            deviceId,
+            deviceName,
+            netState,
+          }));
+          return { cmd, code: 0, value: { DingDongList: { pairedlist } } };
+        }
+        if (cmd !== 'DingDongOpt') {
+          return refused(cmd, -9);
+        }
+        const { id, option, name, volLevel, ledState, musicId } = param.DingDong;
+        const chime = chimes.find((entry) => entry.deviceId === id);
+        if (!chime || refuses.includes(id)) {
+          return refused(cmd, -13);
+        }
+        if (option === 2) {
+          return {
+            cmd,
+            code: 0,
+            value: {
+              DingDong: {
+                name: chime.deviceName,
+                volLevel: chime.volLevel,
+                ledState: chime.ledState,
+              },
+            },
+          };
+        }
+        if (option === 3) {
+          // The three are written together, whatever is missing.
+          Object.assign(chime, { deviceName: name, volLevel, ledState });
+          return { cmd, code: 0, value: { rspCode: 200 } };
+        }
+        if (option === 4) {
+          this.rung.push({ id, musicId });
+          return { cmd, code: 0, value: { rspCode: 200 } };
+        }
+        return refused(cmd, -4);
+      });
+    },
+  };
+}

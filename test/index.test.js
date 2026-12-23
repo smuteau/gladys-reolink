@@ -19,7 +19,7 @@ import { validateWidgetContent } from '@gladysassistant/integration-sdk';
 import { createFakeGladys } from '@gladysassistant/integration-sdk/testing';
 
 import { buildDevice } from '../src/devices.js';
-import { fakeGladys, fakeApi } from './helpers/fakeGladys.js';
+import { fakeGladys, fakeApi, fakeChimes } from './helpers/fakeGladys.js';
 import { SAMPLE_CAMERAS } from './helpers/samples.js';
 import {
   MESSAGES,
@@ -167,6 +167,55 @@ test('a scene naming a camera no longer in Gladys fails, with nothing captured',
   assert.equal(ack.success, false);
   assert.match(String(ack.error?.message ?? ack.error), /no longer in Gladys/);
   assert.equal(gladys.fake.cameraImages.length, before);
+});
+
+test('a scene mutes the chime of a doorbell, brings it back and rings it', async () => {
+  const doorbell = fakeChimes([
+    { deviceId: 7, deviceName: 'Hall', netState: 2, volLevel: 4, ledState: 1 },
+  ]);
+  const sendBatch = api.sendBatch;
+  api.sendBatch = (commands) => doorbell.sendBatch(commands);
+  try {
+    // Gladys hands over the value of the option picked, a string.
+    for (const volume of ['0', '4']) {
+      const ack = await gladys.fake.sceneAction('set_chime_volume', {
+        camera: device.external_id,
+        volume,
+      });
+      assert.equal(ack.success, true, ack.error);
+      assert.equal(doorbell.chimes[0].volLevel, Number(volume));
+    }
+    // An empty value is no volume: it must not mute the chime.
+    const empty = await gladys.fake.sceneAction('set_chime_volume', {
+      camera: device.external_id,
+      volume: '',
+    });
+    assert.equal(empty.success, false);
+    assert.equal(doorbell.chimes[0].volLevel, 4);
+
+    const ack = await gladys.fake.sceneAction('ring_chime', {
+      camera: device.external_id,
+      melody: 'goodday',
+    });
+    assert.equal(ack.success, true, ack.error);
+    assert.deepEqual(doorbell.rung, [{ id: 7, musicId: 6 }]);
+  } finally {
+    api.sendBatch = sendBatch;
+  }
+});
+
+test('a scene ringing the chime of a camera that has none fails and says why', async () => {
+  const ring = (camera_) =>
+    gladys.fake.sceneAction('ring_chime', { camera: camera_, melody: 'loop' });
+  const failure = (ack) => String(ack.error?.message ?? ack.error);
+
+  const none = await ring(device.external_id);
+  assert.equal(none.success, false);
+  assert.match(failure(none), /Ringing the chime of ".+" failed: .*does not support the Reolink/);
+
+  const gone = await ring('reolink:gone');
+  assert.equal(gone.success, false);
+  assert.match(failure(gone), /no longer in Gladys/);
 });
 
 test('a camera whose presets cannot be read turns the preset list red', async () => {
@@ -403,10 +452,11 @@ test('without a password, the connection test names the cameras the search found
 /**
  * A doorbell answering the Reolink API on this machine: its serial changes at
  * every boot, its P2P UID does not.
- * @returns {Promise<object>} `{ port, serial, close }`, `serial` being settable.
+ * @returns {Promise<object>} `{ port, serial, silent, close }`: `serial` and
+ * `silent` (no answer to `GetP2p`) being settable.
  */
 async function fakeDoorbell() {
-  const doorbell = { serial: '141400000000003' };
+  const doorbell = { serial: '141400000000003', silent: false };
   const answers = {
     Login: () => ({ Token: { name: 'TOKEN', leaseTime: 3600 } }),
     Logout: () => ({ rspCode: 200 }),
@@ -422,6 +472,10 @@ async function fakeDoorbell() {
   };
   const server = http.createServer(async (request, response) => {
     const body = JSON.parse(Buffer.concat(await request.toArray()).toString('utf-8') || '[]');
+    if (doorbell.silent && body.some(({ cmd }) => cmd === 'GetP2p')) {
+      request.socket.destroy();
+      return;
+    }
     response.writeHead(200, { 'Content-Type': 'application/json' });
     response.end(
       JSON.stringify(
@@ -500,8 +554,36 @@ test('a camera with several devices is left out of Discover, and the status says
     await gladys.fake.scanRequest();
     assert.deepEqual(offered(), [first.external_id]);
     assert.equal(status().message ?? null, null);
-    await gladys.fake.deviceDeleted(first);
+
+    // A scan where it does not give that UID: never offered as a new camera.
     await gladys.fake.deviceDeleted(second);
+    doorbell.silent = true;
+    await gladys.fake.scanRequest();
+    assert.deepEqual(offered(), []);
+    doorbell.silent = false;
+    await gladys.fake.scanRequest();
+    assert.deepEqual(offered(), [first.external_id]);
+
+    // Never added, it is offered even so: it may be a model that never answers.
+    await gladys.fake.deviceDeleted(first);
+    doorbell.silent = true;
+    await gladys.fake.scanRequest();
+    assert.deepEqual(offered(), ['ext:ext-dev-reolink:camera:141400000000099']);
+
+    // Added under that serial, then recognized: a silent scan keeps its UID.
+    const uidOf = () =>
+      gladys.fake.discoveredDevices[0].params.find((param) => param.name === 'REOLINK_UID').value;
+    const third = deviceOf('141400000000099', 'Doorbell');
+    await gladys.fake.deviceCreated(third);
+    doorbell.silent = false;
+    await gladys.fake.scanRequest();
+    assert.equal(uidOf(), '9527000TESTUID01');
+    gladys.fake.upsertDevice({ ...third, params: gladys.fake.discoveredDevices[0].params });
+    doorbell.silent = true;
+    await gladys.fake.scanRequest();
+    assert.deepEqual(offered(), [third.external_id]);
+    assert.equal(uidOf(), '9527000TESTUID01');
+    await gladys.fake.deviceDeleted(third);
   } finally {
     gladys.fake.config = saved;
     await doorbell.close();

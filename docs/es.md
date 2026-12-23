@@ -89,7 +89,9 @@ Las detecciones de persona, vehículo y animal aparecen como detectores de movim
 
 ### Timbre
 
-El botón del timbre aparece como una función **Timbre**: el panel muestra «Sonando» durante una llamada y después la hora de la última, y el editor de escenas ofrece **«Si suena el timbre»**.
+El botón del timbre aparece como una función **Timbre**: el panel muestra «Sonando» durante una llamada y después la hora de la última.
+
+Para iniciar una escena cuando alguien llama, elija el disparador **«Reolink: timbre pulsado»** (véase Disparadores de escena). Las escenas ya creadas con «Si suena el timbre» siguen funcionando.
 
 ### Una imagen nueva en una escena
 
@@ -97,15 +99,18 @@ El editor de escenas ofrece **«Reolink: tomar una imagen nueva»**: toma en el 
 
 ### Disparadores de escena
 
-El editor de escenas ofrece tres disparadores Reolink. Su campo **Cámaras** vacío vale para todas las cámaras: basta una sola escena en lugar de una por cámara.
+El editor de escenas ofrece cuatro disparadores Reolink. Su campo **Cámaras** vacío vale para todas las cámaras (todos los timbres para la pulsación de un timbre): basta una sola escena en lugar de una por cámara.
 
 | Disparador                             | Cuándo                                                                                                               | Variables                                                                |
 | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
 | **Reolink: detección**                 | Una cámara detecta un movimiento, una persona, un vehículo o un animal (campo **Detección**, vacío = todas)          | Nombre de la cámara, detección (`motion`, `person`, `vehicle`, `animal`) |
+| **Reolink: timbre pulsado**            | Alguien pulsa el botón de un timbre Reolink                                                                          | Nombre de la cámara                                                      |
 | **Reolink: cámara sin conexión**       | Una cámara no responde desde hace al menos un minuto: corte de luz, wifi, batería vacía, fuera del alcance de su hub | Nombre de la cámara                                                      |
 | **Reolink: cámara de nuevo conectada** | Una cámara señalada sin conexión vuelve a responder                                                                  | Nombre de la cámara                                                      |
 
-Cuando se dispara **Reolink: detección**, la imagen de la cámara ya es la de la detección. «Enviar una imagen de cámara» envía la imagen de la cámara elegida en esa acción: para recibir la imagen de la detección, elija la misma cámara en el disparador y en la acción, por ejemplo «cuando se detecte a una persona en la verja, enviarme la imagen de la verja». Con varias cámaras en el disparador, añada la variable **Nombre de la cámara** al texto del mensaje para saber cuál ha detectado. Única excepción: una cámara con batería por debajo del nivel en el que no se toma ninguna imagen conserva su imagen anterior. Una persona que pasa suele disparar también un movimiento: con el campo **Detección** vacío, la escena se ejecuta dos veces; elija los tipos deseados para evitarlo. Pulsar el botón de un timbre no forma parte (use «Si suena el timbre»); sus detecciones de movimiento y de persona, sí.
+Cuando se dispara **Reolink: detección**, la imagen de la cámara ya es la de la detección. «Enviar una imagen de cámara» envía la imagen de la cámara elegida en esa acción: para recibir la imagen de la detección, elija la misma cámara en el disparador y en la acción, por ejemplo «cuando se detecte a una persona en la verja, enviarme la imagen de la verja». Con varias cámaras en el disparador, añada la variable **Nombre de la cámara** al texto del mensaje para saber cuál ha detectado. Única excepción: una cámara con batería por debajo del nivel en el que no se toma ninguna imagen conserva su imagen anterior. Una persona que pasa suele disparar también un movimiento: con el campo **Detección** vacío, la escena se ejecuta dos veces; elija los tipos deseados para evitarlo. Pulsar el botón de un timbre no forma parte (tiene su propio disparador); sus detecciones de movimiento y de persona, sí.
+
+**Reolink: timbre pulsado** también se dispara una vez tomada la imagen, con la misma excepción para un timbre con batería: no hace falta añadir «Reolink: tomar una imagen nueva». Para recibir la imagen de la persona que llama, elija su timbre en el disparador y en «Enviar una imagen de cámara». Una cámara sin timbre nunca lo activa, aunque esté elegida en el campo **Cámaras**.
 
 Una cámara dormida detrás de un Home Hub no está sin conexión: su hub indica que está ahí, sin despertarla. Una cámara que ya no respondía al iniciarse la integración no dispara nada, para no señalarla de nuevo en cada reinicio o actualización. Una cámara que envía sus detecciones por ONVIF cuenta como presente mientras su flujo funcione: su caída solo se ve cuando el flujo falla y la comprobación periódica toma el relevo, lo que puede tardar más de un minuto.
 

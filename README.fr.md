@@ -168,7 +168,7 @@ lourd.
 ## Scènes
 
 Tout ce que signale une caméra est une **fonctionnalité d'appareil**, que l'éditeur de scènes de Gladys propose déjà ;
-l'intégration ajoute trois déclencheurs et une action de scène propres.
+l'intégration ajoute quatre déclencheurs et une action de scène propres.
 
 - **Déclencheurs** : « Si la sonnette sonne » sur une sonnette ; un détecteur de mouvement nommé « Person »,
   « Vehicle » ou « Animal » passe à 1 (« quand une personne est détectée au portail ») ; la batterie descend sous un
@@ -181,6 +181,10 @@ l'intégration ajoute trois déclencheurs et une action de scène propres.
     lancé après la publication de l'image de la détection. « Envoyer une image de caméra » envoie la caméra choisie
     dans cette action : choisissez la même caméra dans le déclencheur et dans l'action ; avec plusieurs caméras dans
     le déclencheur, mettez la variable `camera_name` dans le texte du message ;
+  - `doorbell_pressed` (« Reolink : appui sur une sonnette ») : quelqu'un a appuyé sur le bouton d'une sonnette,
+    lancé une fois par appui et après la capture, comme `detection`. Un déclencheur à part, et non un `type` de
+    `detection`, pour que les scènes sur toutes les détections ne partent pas quand on sonne. Une caméra sans
+    sonnette ne le déclenche jamais ;
   - `camera_offline` (« Reolink : caméra hors ligne ») : après 3 vérifications ratées de suite et au moins une
     minute sans réponse (plus longtemps pour une caméra au flux ONVIF actif, vue une fois le flux en échec). Derrière un Home Hub, `GetChannelstatus` distingue une caméra endormie (présente) d'une
     caméra disparue (hors ligne) sans la réveiller. Une caméra jamais vue depuis le démarrage ne déclenche rien ;

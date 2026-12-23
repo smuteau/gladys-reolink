@@ -5,6 +5,12 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions
 follow [Semantic Versioning](https://semver.org/). This file is generated at
 each release from the Conventional Commits: do not edit it by hand.
 
+## [1.11.1] - 2026-12-23
+
+### Fixed
+
+- keep the same device when a camera changes its serial number at a reboot ([#24](https://github.com/William-De71/gladys-reolink/pull/24), [ab95e26](https://github.com/William-De71/gladys-reolink/commit/ab95e261aac37e61212aae2ce57316230b6a0cff))
+
 ## [1.11.0] - 2026-12-22
 
 ### Added
@@ -119,6 +125,7 @@ each release from the Conventional Commits: do not edit it by hand.
 
 * hold back the AI detections until Gladys can display them ([68a1d69](https://github.com/William-De71/gladys-reolink/commit/68a1d693911450472b55496c38585fd8019ed89e))
 
+[1.11.1]: https://github.com/William-De71/gladys-reolink/compare/v1.11.0...v1.11.1
 [1.11.0]: https://github.com/William-De71/gladys-reolink/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/William-De71/gladys-reolink/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/William-De71/gladys-reolink/compare/v1.8.0...v1.9.0

@@ -18,8 +18,8 @@ import * as sdk from '@gladysassistant/integration-sdk';
 import { validateWidgetContent } from '@gladysassistant/integration-sdk';
 import { createFakeGladys } from '@gladysassistant/integration-sdk/testing';
 
-import { buildDevice } from '../src/devices.js';
-import { fakeGladys, fakeApi } from './helpers/fakeGladys.js';
+import { buildChimeDevice, buildDevice } from '../src/devices.js';
+import { fakeGladys, fakeApi, fakeChimes } from './helpers/fakeGladys.js';
 import { SAMPLE_CAMERAS } from './helpers/samples.js';
 import {
   MESSAGES,
@@ -169,6 +169,139 @@ test('a scene naming a camera no longer in Gladys fails, with nothing captured',
   assert.equal(gladys.fake.cameraImages.length, before);
 });
 
+/** The chime of the tests, plugged in and at full volume. */
+const HALL = { deviceId: 7, deviceName: 'Hall', netState: 2, volLevel: 4, ledState: 1 };
+const chime = buildChimeDevice(fakeGladys(), { id: 7, name: 'Hall' }, camera);
+const chimeFeature = (suffix) =>
+  chime.features.find((feature) => feature.external_id.endsWith(`:${suffix}`));
+const chimeState = (suffix) => gladys.fake.lastState(`${chime.external_id}:${suffix}`);
+
+/**
+ * Run a test with a doorbell that answers for its chimes, then put the camera
+ * of the other tests back.
+ * @param {object} doorbell - From `fakeChimes`.
+ * @param {() => Promise<void>} run - The test.
+ */
+async function withChimes(doorbell, run) {
+  const { sendBatch } = api;
+  api.sendBatch = (commands) => doorbell.sendBatch(commands);
+  try {
+    await run();
+  } finally {
+    api.sendBatch = sendBatch;
+  }
+}
+
+test('a chime just added shows its volume and its LED, and is read again by the poll', async () => {
+  const doorbell = fakeChimes([{ ...HALL }]);
+  await withChimes(doorbell, async () => {
+    const images = gladys.fake.cameraImages.length;
+    await gladys.fake.deviceCreated(chime);
+    assert.equal(chimeState('volume'), '4');
+    assert.equal(chimeState('led'), 1);
+
+    // Changed in the Reolink app.
+    Object.assign(doorbell.chimes[0], { volLevel: 2, ledState: 0 });
+    await gladys.fake.poll(chime);
+    assert.equal(chimeState('volume'), '2');
+    assert.equal(chimeState('led'), 0);
+
+    // Unchanged: nothing is published.
+    const published = gladys.fake.states.length;
+    await gladys.fake.poll(chime);
+    assert.equal(gladys.fake.states.length, published);
+
+    // Out of its socket: the last values stay, and the poll does not fail.
+    doorbell.chimes[0].netState = 1;
+    await gladys.fake.poll(chime);
+    assert.equal(gladys.fake.states.length, published);
+    assert.equal(gladys.fake.cameraImages.length, images, 'a chime has no image');
+  });
+});
+
+test('the chime is muted and brought back, and Gladys gets its real settings', async () => {
+  const doorbell = fakeChimes([{ ...HALL }]);
+  await withChimes(doorbell, async () => {
+    for (const volume of ['0', '4']) {
+      const ack = await gladys.fake.setValue(chime, chimeFeature('volume'), volume);
+      assert.equal(ack.success, true, ack.error);
+      assert.equal(doorbell.chimes[0].volLevel, Number(volume));
+      assert.equal(chimeState('volume'), volume);
+    }
+    const ack = await gladys.fake.setValue(chime, chimeFeature('led'), 0);
+    assert.equal(ack.success, true, ack.error);
+    assert.deepEqual(doorbell.chimes, [{ ...HALL, ledState: 0 }]);
+    assert.equal(chimeState('led'), 0);
+  });
+});
+
+test('a value that is no volume does not mute the chime', async () => {
+  const doorbell = fakeChimes([{ ...HALL }]);
+  await withChimes(doorbell, async () => {
+    for (const value of ['', ' ', 'mute', '5', null]) {
+      const ack = await gladys.fake.setValue(chime, chimeFeature('volume'), value);
+      assert.equal(ack.success, false, `"${value}" was accepted`);
+    }
+    assert.equal(doorbell.chimes[0].volLevel, 4);
+  });
+});
+
+test('the volume and the LED changed at the same time are both kept', async () => {
+  const doorbell = fakeChimes([{ ...HALL }]);
+  const { sendBatch } = doorbell;
+  doorbell.sendBatch = async function slow(commands) {
+    await sleep(5);
+    return sendBatch.call(this, commands);
+  };
+  await withChimes(doorbell, async () => {
+    await Promise.all([
+      gladys.fake.setValue(chime, chimeFeature('volume'), '0'),
+      gladys.fake.setValue(chime, chimeFeature('led'), 0),
+    ]);
+    assert.deepEqual(doorbell.chimes, [{ ...HALL, volLevel: 0, ledState: 0 }]);
+  });
+});
+
+test('choosing a melody plays it, and it can be chosen again', async () => {
+  const doorbell = fakeChimes([{ ...HALL }]);
+  await withChimes(doorbell, async () => {
+    for (let i = 1; i <= 2; i += 1) {
+      const before = gladys.fake.states.length;
+      const ack = await gladys.fake.setValue(chime, chimeFeature('melody'), 'goodday');
+      assert.equal(ack.success, true, ack.error);
+      assert.equal(doorbell.rung.length, i);
+      // The list goes back to no choice each time.
+      assert.deepEqual(
+        gladys.fake.states
+          .slice(before)
+          .map((state) => [state.device_feature_external_id, state.text]),
+        [[`${chime.external_id}:melody`, '']],
+      );
+    }
+    assert.deepEqual(doorbell.rung[0], { id: 7, musicId: 6 });
+  });
+});
+
+test('a chime that fails says why, and the next command goes through', async () => {
+  const doorbell = fakeChimes([{ ...HALL, netState: 1 }]);
+  await withChimes(doorbell, async () => {
+    const failed = await gladys.fake.setValue(chime, chimeFeature('volume'), '0');
+    assert.equal(failed.success, false);
+    assert.match(String(failed.error?.message ?? failed.error), /is it plugged in/);
+
+    doorbell.chimes[0].netState = 2;
+    const ack = await gladys.fake.setValue(chime, chimeFeature('volume'), '0');
+    assert.equal(ack.success, true, ack.error);
+    assert.equal(doorbell.chimes[0].volLevel, 0);
+  });
+});
+
+test('a scene asking a chime for an image fails and says what it is', async () => {
+  const ack = await gladys.fake.sceneAction('take_fresh_image', { camera: chime.external_id });
+  assert.equal(ack.success, false);
+  assert.match(String(ack.error?.message ?? ack.error), /"Hall" is a chime, not a camera/);
+});
+
 test('a camera whose presets cannot be read turns the preset list red', async () => {
   const send = api.send;
   api.send = async () => {
@@ -244,6 +377,47 @@ test('the overview lists every camera when none is chosen', async () => {
     list.items.map((item) => item.title),
     ['Driveway'],
   );
+});
+
+test('a widget set to a chime says it is one, and asks for a camera', async () => {
+  const notCamera = 'Choisissez une caméra dans les réglages du widget.';
+  for (const [widget, settings] of [
+    ['camera', { camera: chime.external_id }],
+    ['overview', { cameras: [chime.external_id] }],
+    ['detections', { cameras: [chime.external_id] }],
+  ]) {
+    const ack = await gladys.fake.widgetGet(widget, { settings, language: 'fr' });
+    assert.equal(ack.success, true, ack.error);
+    assert.deepEqual(validateWidgetContent(ack.data.content), []);
+    assert.deepEqual(
+      ack.data.content.components.map((component) => component.text),
+      [`« Hall » est un carillon, pas une caméra. ${notCamera}`],
+      widget,
+    );
+  }
+  const button = await gladys.fake.widgetAction('camera', 'take_image', undefined, {
+    settings: { camera: chime.external_id },
+  });
+  assert.equal(button.success, false);
+  assert.equal(String(button.error), '« Hall » est un carillon, pas une caméra.');
+});
+
+test('a chime chosen along with a camera is named under it, one not chosen is not', async () => {
+  for (const widget of ['overview', 'detections']) {
+    const notes = async (cameras) => {
+      const ack = await gladys.fake.widgetGet(widget, { settings: { cameras }, language: 'en' });
+      assert.equal(ack.success, true, ack.error);
+      assert.deepEqual(validateWidgetContent(ack.data.content), []);
+      return ack.data.content.components
+        .map((component) => component.text)
+        .filter((text) => /chime/i.test(text ?? ''));
+    };
+    assert.deepEqual(await notes([device.external_id, chime.external_id]), [
+      '"Hall" is a chime, not a camera.',
+    ]);
+    assert.deepEqual(await notes([device.external_id]), []);
+    assert.deepEqual(await notes([]), [], 'every camera: nothing was chosen by mistake');
+  }
 });
 
 test('the overview refreshes the images of the cameras it lists, no other', async () => {
@@ -407,7 +581,7 @@ test('without a password, the connection test names the cameras the search found
  * `silent` (no answer to `GetP2p`) being settable.
  */
 async function fakeDoorbell() {
-  const doorbell = { serial: '141400000000003', silent: false };
+  const doorbell = { serial: '141400000000003', silent: false, chimes: null };
   const answers = {
     Login: () => ({ Token: { name: 'TOKEN', leaseTime: 3600 } }),
     Logout: () => ({ rspCode: 200 }),
@@ -420,6 +594,7 @@ async function fakeDoorbell() {
       },
     }),
     GetP2p: () => ({ P2p: { enable: 1, uid: '9527000TESTUID01' } }),
+    GetDingDongList: () => doorbell.chimes && { DingDongList: { pairedlist: doorbell.chimes } },
   };
   const server = http.createServer(async (request, response) => {
     const body = JSON.parse(Buffer.concat(await request.toArray()).toString('utf-8') || '[]');
@@ -430,11 +605,12 @@ async function fakeDoorbell() {
     response.writeHead(200, { 'Content-Type': 'application/json' });
     response.end(
       JSON.stringify(
-        body.map(({ cmd }) =>
-          answers[cmd]
-            ? { cmd, code: 0, value: answers[cmd]() }
-            : { cmd, code: 1, error: { rspCode: -9, detail: 'not support' } },
-        ),
+        body.map(({ cmd }) => {
+          const value = answers[cmd]?.();
+          return value
+            ? { cmd, code: 0, value }
+            : { cmd, code: 1, error: { rspCode: -9, detail: 'not support' } };
+        }),
       ),
     );
   });
@@ -443,6 +619,41 @@ async function fakeDoorbell() {
   doorbell.close = () => new Promise((resolve) => server.close(resolve));
   return doorbell;
 }
+
+test('Discover offers each chime of a doorbell, and nothing without a chime', async () => {
+  const saved = gladys.fake.config;
+  const doorbell = await fakeDoorbell();
+  gladys.fake.config = { ...saved, camera_addresses: `127.0.0.1:${doorbell.port}` };
+  const offered = async () => {
+    await gladys.fake.scanRequest();
+    return gladys.fake.discoveredDevices.map((found) => [found.external_id, found.name]);
+  };
+  const itself = ['ext:ext-dev-reolink:camera:9527000TESTUID01', 'Doorbell'];
+  try {
+    assert.deepEqual(await offered(), [itself]);
+    doorbell.chimes = [];
+    assert.deepEqual(await offered(), [itself]);
+
+    doorbell.chimes = [
+      { deviceId: 864, deviceName: 'Hall', netState: 2 },
+      { deviceId: 1040, deviceName: 'Landing', netState: 1 },
+    ];
+    assert.deepEqual(await offered(), [
+      itself,
+      ['ext:ext-dev-reolink:chime:864', 'Hall'],
+      ['ext:ext-dev-reolink:chime:1040', 'Landing'],
+    ]);
+
+    // The connection test counts the cameras.
+    const ack = await gladys.fake.action('test_connection');
+    assert.equal(ack.success, true, JSON.stringify(ack.error));
+    assert.match(ack.data.message.en, /1 camera\(s\) found — Doorbell/);
+    assert.doesNotMatch(ack.data.message.en, /Hall|Landing/);
+  } finally {
+    gladys.fake.config = saved;
+    await doorbell.close();
+  }
+});
 
 test('a camera with several devices is left out of Discover, and the status says why', async () => {
   const saved = gladys.fake.config;

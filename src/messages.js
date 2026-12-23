@@ -426,6 +426,12 @@ export const WIDGET_TEXTS = {
     de: 'Diese Kamera ist nicht mehr in Gladys: Wählen Sie in den Einstellungen des Widgets eine andere.',
     es: 'Esta cámara ya no está en Gladys: elija otra en los ajustes del widget.',
   },
+  chooseCamera: {
+    en: 'Choose a camera in the widget settings.',
+    fr: 'Choisissez une caméra dans les réglages du widget.',
+    de: 'Wählen Sie in den Einstellungen des Widgets eine Kamera.',
+    es: 'Elija una cámara en los ajustes del widget.',
+  },
   noCamera: {
     en: 'No Reolink camera in Gladys yet.',
     fr: 'Aucune caméra Reolink dans Gladys pour le moment.',
@@ -463,6 +469,31 @@ export const WIDGET_TEXTS = {
     es: 'Todavía no hay imagen de detección: cada nueva detección añade la suya aquí.',
   },
 };
+
+/**
+ * Say that what was chosen is a chime: Gladys lists every device of the
+ * integration where a camera is asked for, and cannot leave the chimes out.
+ * @param {string[]} names - The names of the chimes chosen.
+ * @returns {object} The multi-language text.
+ * @example
+ * chimeNotCamera(['Hall']); // { en: '"Hall" is a chime, not a camera.', … }
+ */
+export function chimeNotCamera(names) {
+  const list = (open, close) => names.map((name) => `${open}${name}${close}`).join(', ');
+  return names.length > 1
+    ? {
+        en: `Chimes, not cameras: ${list('"', '"')}.`,
+        fr: `Des carillons, pas des caméras : ${list('« ', ' »')}.`,
+        de: `Türgongs, keine Kameras: ${list('„', '“')}.`,
+        es: `Timbres, no cámaras: ${list('«', '»')}.`,
+      }
+    : {
+        en: `${list('"', '"')} is a chime, not a camera.`,
+        fr: `${list('« ', ' »')} est un carillon, pas une caméra.`,
+        de: `${list('„', '“')} ist ein Türgong, keine Kamera.`,
+        es: `${list('«', '»')} es un timbre, no una cámara.`,
+      };
+}
 
 /**
  * Where the detection shown stands among the matching ones, newest first.

@@ -719,6 +719,12 @@
             "de": "Kamera",
             "es": "Cámara"
           },
+          "description": {
+            "en": "A Reolink Chime has no image: choose a camera.",
+            "fr": "Un carillon Reolink n'a pas d'image : choisissez une caméra.",
+            "de": "Ein Reolink Chime hat kein Bild: Wählen Sie eine Kamera.",
+            "es": "Un timbre Reolink Chime no tiene imagen: elija una cámara."
+          },
           "required": true
         }
       ]
